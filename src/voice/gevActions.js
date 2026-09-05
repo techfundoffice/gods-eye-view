@@ -1,5 +1,5 @@
 import * as Cesium from 'cesium';
-import { CITY_POIS, findPoiByName, flyToGlobeView, flyToLandmark, flyToPOI, flyToPresetLocation, GLOBE_VIEW, searchAndFlyTo } from '../locations.js';
+import { CITY_POIS, findPoiByName, flyToGlobeView, flyToLandmark, flyToPOI, flyToPresetLocation, flyToStreetLevel, GLOBE_VIEW, searchAndFlyTo, STREET_LEVEL_EYE_HEIGHT_M } from '../locations.js';
 import {
   getContextStore,
   getSelectedEntityContext,
@@ -787,6 +787,7 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
 
     if (name === 'fly_to_location') {
       return flyToRequestedLocation(viewer, args, {
+        styleManager,
         runImmediate: typeof styleManager?.runImmediateLocationNavigation === 'function'
           ? (navigate) => styleManager.runImmediateLocationNavigation(navigate)
           : null,
@@ -2240,11 +2241,46 @@ function normalizeStyle(value) {
   return null;
 }
 
+function cityCenterCoords(locationId) {
+  const city = CITY_POIS[locationId];
+  if (!city) return null;
+  const pois = Array.isArray(city.pois) ? city.pois : [];
+  if (pois[0] && Number.isFinite(Number(pois[0].lat)) && Number.isFinite(Number(pois[0].lon))) {
+    return { latitude: Number(pois[0].lat), longitude: Number(pois[0].lon) };
+  }
+  const vb = city.viewBounds;
+  if (vb?.southwest && vb?.northeast) {
+    return {
+      latitude: (Number(vb.southwest.lat) + Number(vb.northeast.lat)) / 2,
+      longitude: (Number(vb.southwest.lng) + Number(vb.northeast.lng)) / 2,
+    };
+  }
+  return null;
+}
+
+function syncFlyDestinationReadout(styleManager, destination) {
+  if (!styleManager || !destination) return;
+  try {
+    if (typeof styleManager.applyFlyDestinationReadout === 'function') {
+      styleManager.applyFlyDestinationReadout(destination);
+      return;
+    }
+    if (destination.label) {
+      styleManager._searchedLocationLabel = destination.label;
+      styleManager._updateLocationMiniStatus?.();
+    }
+    styleManager._showLocationStreetView?.(destination);
+  } catch {
+    /* ignore readout failures — fly already succeeded */
+  }
+}
+
 async function flyToRequestedLocation(viewer, args, {
   onStart = null,
   runImmediate = null,
   beginDeferred = null,
   reassertDeferred = null,
+  styleManager = null,
 } = {}) {
   const requestedRangeM = Number(args.rangeM);
   const rangeM = Number.isFinite(requestedRangeM)
@@ -2288,16 +2324,20 @@ async function flyToRequestedLocation(viewer, args, {
       ...arrivalHooks,
     }));
     if (result === false) return cancelled(CITY_POIS[locationId]?.name || locationId);
+    const center = cityCenterCoords(locationId) || {};
     const response = {
       ok: Boolean(result),
       action: 'fly_to_location',
       locationId,
       label: CITY_POIS[locationId]?.name || locationId,
+      latitude: center.latitude,
+      longitude: center.longitude,
       rangeM: result?.range ? Math.round(result.range) : (rangeM || null),
       navigationMode: rangeM
         ? 'explicit-range'
         : (args.viewMode === 'close' ? 'city-close' : (result?.navigationMode || 'city-overview')),
     };
+    if (response.ok) syncFlyDestinationReadout(styleManager, response);
     return afterArrival(response, response.label);
   }
 
@@ -2307,6 +2347,29 @@ async function flyToRequestedLocation(viewer, args, {
   // Prefer a place name so cities geocode to a map-scale overview.
   // Raw lat/lon at 250 m is a white ellipsoid — not a viewable city.
   if (!queryEarly && Number.isFinite(latitude) && Number.isFinite(longitude)) {
+    if (args.viewMode === 'street') {
+      const result = immediate(() => {
+        flyToStreetLevel(viewer, latitude, longitude, {
+          duration: 2.4,
+          onStart: immediateOnStart,
+          ...arrivalHooks,
+        });
+        return true;
+      });
+      if (result === false) return cancelled(`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
+      const response = {
+        ok: Boolean(result),
+        action: 'fly_to_location',
+        latitude,
+        longitude,
+        label: `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
+        rangeM: STREET_LEVEL_EYE_HEIGHT_M,
+        navigationMode: 'street-level',
+        streetLevel: true,
+      };
+      if (response.ok) syncFlyDestinationReadout(styleManager, response);
+      return afterArrival(response, response.label);
+    }
     const visibleRangeM = rangeM || (args.viewMode === 'close' ? 4500 : 28000);
     const result = immediate(() => flyToLandmark(viewer, latitude, longitude, {
       range: visibleRangeM,
@@ -2327,6 +2390,7 @@ async function flyToRequestedLocation(viewer, args, {
       rangeM: Math.round(visibleRangeM),
       navigationMode: rangeM ? 'explicit-range' : (args.viewMode === 'close' ? 'neighborhood' : 'city-overview'),
     };
+    if (response.ok) syncFlyDestinationReadout(styleManager, response);
     return afterArrival(response, response.label);
   }
 
@@ -2337,22 +2401,49 @@ async function flyToRequestedLocation(viewer, args, {
     // panel button — instead of generic geocode framing. An explicit rangeM still overrides distance.
     const poiMatch = findPoiByName(query);
     if (poiMatch) {
+      const poi = CITY_POIS[poiMatch.cityId]?.pois?.[poiMatch.index];
+      if (args.viewMode === 'street' && poi && Number.isFinite(Number(poi.lat)) && Number.isFinite(Number(poi.lon))) {
+        const result = immediate(() => {
+          flyToStreetLevel(viewer, Number(poi.lat), Number(poi.lon), {
+            duration: 2.4,
+            onStart: immediateOnStart,
+            ...arrivalHooks,
+          });
+          return true;
+        });
+        if (result === false) return cancelled(poi?.name || query);
+        const response = {
+          ok: Boolean(result),
+          action: 'fly_to_location',
+          query,
+          label: poi?.name || query,
+          latitude: Number(poi.lat),
+          longitude: Number(poi.lon),
+          navigationMode: 'street-level',
+          rangeM: STREET_LEVEL_EYE_HEIGHT_M,
+          streetLevel: true,
+        };
+        if (response.ok) syncFlyDestinationReadout(styleManager, response);
+        return afterArrival(response, response.label);
+      }
       const result = immediate(() => flyToPOI(viewer, poiMatch.cityId, poiMatch.index, {
         duration: 2.2,
         onStart: immediateOnStart,
         ...arrivalHooks,
         ...(rangeM ? { range: rangeM } : {}),
       }));
-      const poi = CITY_POIS[poiMatch.cityId]?.pois?.[poiMatch.index];
       if (result === false) return cancelled(poi?.name || query);
       const response = {
         ok: Boolean(result),
         action: 'fly_to_location',
         query,
         label: poi?.name || query,
+        latitude: Number.isFinite(Number(poi?.lat)) ? Number(poi.lat) : undefined,
+        longitude: Number.isFinite(Number(poi?.lon)) ? Number(poi.lon) : undefined,
         navigationMode: rangeM ? 'preset-poi-range' : 'preset-poi',
         rangeM: result?.range ? Math.round(result.range) : (rangeM || null),
       };
+      if (response.ok) syncFlyDestinationReadout(styleManager, response);
       return afterArrival(response, response.label);
     }
 
@@ -2379,9 +2470,12 @@ async function flyToRequestedLocation(viewer, args, {
       action: 'fly_to_location',
       query,
       label: destination?.label || query,
+      latitude: destination?.latitude,
+      longitude: destination?.longitude,
       navigationMode: destination?.navigationMode || null,
       rangeM: destination?.rangeM || rangeM || null,
     };
+    if (response.ok) syncFlyDestinationReadout(styleManager, response);
     return afterArrival(response, response.label);
   }
 

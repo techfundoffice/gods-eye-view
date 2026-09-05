@@ -1130,9 +1130,12 @@ export function initHermesBoxChat({
       // Best-effort LOCATION readout sync after a successful runner fly.
       try {
         const ui = windowRef?.__godsEyeView?.styleManager;
-        if (ui && viaSlash.label) {
-          ui._searchedLocationLabel = viaSlash.label;
-          ui._updateLocationMiniStatus?.();
+        if (ui && typeof ui.applyFlyDestinationReadout === 'function') {
+          ui.applyFlyDestinationReadout({
+            label: viaSlash.label || query,
+            latitude: viaSlash.latitude,
+            longitude: viaSlash.longitude,
+          });
         }
       } catch { /* ignore */ }
       return viaSlash;
@@ -1158,14 +1161,78 @@ export function initHermesBoxChat({
       }
       try {
         const ui = windowRef?.__godsEyeView?.styleManager;
-        if (ui) {
-          ui._searchedLocationLabel = result.label || query;
-          ui._updateLocationMiniStatus?.();
+        if (ui && typeof ui.applyFlyDestinationReadout === 'function') {
+          ui.applyFlyDestinationReadout({
+            label: result.label || query,
+            latitude: result.latitude,
+            longitude: result.longitude,
+          });
         }
       } catch { /* ignore */ }
       return result;
     } catch (error) {
       return { ok: false, error: error?.message || 'Fly failed' };
+    }
+  };
+
+
+  const runStreetLevelSkill = async (place) => {
+    const query = String(place || '').trim();
+    if (!query) return { ok: false, error: 'Need a place' };
+
+    const viaSlash = await maybeRunGlobeAction(`/street-level ${query}`, windowRef, boundRunner);
+    if (viaSlash) {
+      if (viaSlash.ok === false || viaSlash.cancelled) {
+        return {
+          ok: false,
+          error: viaSlash.error || viaSlash.reason || 'Street-level fly cancelled or failed',
+          ...viaSlash,
+        };
+      }
+      try {
+        const ui = windowRef?.__godsEyeView?.styleManager;
+        if (ui && typeof ui.applyFlyDestinationReadout === 'function') {
+          ui.applyFlyDestinationReadout({
+            label: viaSlash.label || query,
+            latitude: viaSlash.latitude,
+            longitude: viaSlash.longitude,
+          });
+        }
+      } catch { /* ignore */ }
+      return viaSlash;
+    }
+
+    const runner = boundRunner || windowRef?.__godsEyeView?.voiceCommands?.runner;
+    if (typeof runner !== 'function') {
+      return { ok: false, error: 'Globe navigator not ready yet — retry in a second' };
+    }
+    try {
+      const result = await runner('fly_to_location', {
+        query,
+        viewMode: 'street',
+        skipViewBias: true,
+        waitForArrival: true,
+      });
+      if (!result || result.ok === false || result.cancelled) {
+        return {
+          ok: false,
+          error: result?.error || result?.label || `Could not go street-level at ${query}`,
+          ...(result && typeof result === 'object' ? result : {}),
+        };
+      }
+      try {
+        const ui = windowRef?.__godsEyeView?.styleManager;
+        if (ui && typeof ui.applyFlyDestinationReadout === 'function') {
+          ui.applyFlyDestinationReadout({
+            label: result.label || query,
+            latitude: result.latitude,
+            longitude: result.longitude,
+          });
+        }
+      } catch { /* ignore */ }
+      return result;
+    } catch (error) {
+      return { ok: false, error: error?.message || 'Street-level fly failed' };
     }
   };
 
@@ -1190,23 +1257,33 @@ export function initHermesBoxChat({
 
     const commitPlace = async () => {
       const query = String(placeInput?.value || '').trim();
+      const skill = String(placeInput?.dataset?.activeSkill || select.value || '').trim();
       if (!query) {
         hidePlace();
         select.value = '';
+        if (placeInput) delete placeInput.dataset.activeSkill;
         return;
       }
       try {
-        const result = await runSearchLocationSkill(query);
+        const isStreet = skill === '/street-level';
+        const result = isStreet
+          ? await runStreetLevelSkill(query)
+          : await runSearchLocationSkill(query);
         if (result?.ok === false || result?.cancelled) {
           appendBubble('assistant', text(result.error || result.label || 'Could not fly there', 200), { source: 'skills-error' });
         } else {
           const label = result?.label || query;
-          appendBubble('assistant', text(`Flying to ${label}`, 200), { source: 'skills' });
+          appendBubble(
+            'assistant',
+            text(isStreet ? `Street-level at ${label}` : `Flying to ${label}`, 200),
+            { source: 'skills' },
+          );
         }
       } finally {
         // Always collapse place UI so the paperclip/mic/send row is not pushed off-screen.
         hidePlace();
         select.value = '';
+        if (placeInput) delete placeInput.dataset.activeSkill;
       }
     };
 
@@ -1214,15 +1291,23 @@ export function initHermesBoxChat({
       const skill = String(select.value || '').trim();
       if (!skill) {
         hidePlace();
+        if (placeInput) delete placeInput.dataset.activeSkill;
         return;
       }
-      if (skill === '/search-location') {
+      if (skill === '/search-location' || skill === '/street-level') {
         // In-card place field — never window.prompt / browser dialogs.
+        if (placeInput) placeInput.dataset.activeSkill = skill;
+        if (placeInput) {
+          placeInput.placeholder = skill === '/street-level'
+            ? '350 5th Ave, New York'
+            : 'New York, NY';
+        }
         showPlace();
         return;
       }
       hidePlace();
       select.value = '';
+      if (placeInput) delete placeInput.dataset.activeSkill;
     });
 
     placeInput?.addEventListener('keydown', (event) => {

@@ -194,6 +194,114 @@ export const LOCATIONS = Object.entries(CITY_POIS).map(([id, city]) => ({
  * @param {number} options.duration - Flight duration in seconds (default 3.0)
  * @returns {{ targetPosition: Cesium.Cartesian3 }} The computed target for orbit use
  */
+
+/** Pedestrian / street-level eye height (meters above terrain or ellipsoid). */
+export const STREET_LEVEL_EYE_HEIGHT_M = 1.8;
+/** Allow scroll-in near sidewalks while street-level mode is active. */
+export const STREET_LEVEL_MIN_ZOOM_M = 2;
+
+/**
+ * Temporarily open the camera min-zoom clamp so street-level framing can land
+ * inside the usual city-scale 550 m stop. Restores the prior clamp on release.
+ * @param {object} viewer
+ * @param {number} [minM]
+ * @returns {() => void} release
+ */
+export function acquireStreetLevelZoom(viewer, minM = STREET_LEVEL_MIN_ZOOM_M) {
+  const sscc = viewer?.scene?.screenSpaceCameraController;
+  if (!sscc) return () => {};
+  const previous = Number(sscc.minimumZoomDistance);
+  const prior = Number.isFinite(previous) ? previous : CITY_MIN_ZOOM_M;
+  try {
+    sscc.minimumZoomDistance = Math.min(prior, minM);
+  } catch {
+    return () => {};
+  }
+  return () => {
+    try {
+      sscc.minimumZoomDistance = prior;
+    } catch { /* ignore */ }
+  };
+}
+
+/**
+ * Fly the camera to sidewalk / pedestrian height at lon/lat: ~1.8 m eye height,
+ * near-horizon pitch. Lowers min-zoom for the flight so the city 550 m stop
+ * cannot block arrival.
+ * @param {object} viewer
+ * @param {number} lat
+ * @param {number} lon
+ * @param {object} [options]
+ * @returns {{eyeHeightM: number, releaseZoom: function}}
+ */
+export function flyToStreetLevel(viewer, lat, lon, options = {}) {
+  const {
+    eyeHeightM = STREET_LEVEL_EYE_HEIGHT_M,
+    pitch = -12,
+    heading = 30,
+    duration = 2.4,
+    groundElevation = 0,
+    onStart = null,
+    onComplete = null,
+    onCancel = null,
+    keepStreetZoom = true,
+  } = options;
+
+  const releaseZoom = acquireStreetLevelZoom(viewer);
+  const targetCartographic = Cesium.Cartographic.fromDegrees(lon, lat);
+  let terrainHeight = groundElevation;
+  try {
+    const sampled = viewer.scene.globe?.getHeight?.(targetCartographic);
+    if (sampled != null && Number.isFinite(sampled) && sampled > -100) {
+      terrainHeight = sampled;
+    }
+  } catch { /* use groundElevation */ }
+
+  // With Google Photorealistic tiles the default globe is often hidden, so
+  // terrain sample may be 0 — still place the eye just above that reference.
+  const cameraHeight = Math.max(terrainHeight, 0) + eyeHeightM;
+  const destination = Cesium.Cartesian3.fromDegrees(lon, lat, cameraHeight);
+
+  if (typeof onStart === 'function') {
+    try { onStart(); } catch { /* no-op */ }
+  }
+
+  const finish = (kind) => {
+    if (!keepStreetZoom) {
+      try { releaseZoom(); } catch { /* ignore */ }
+    }
+    if (kind === 'complete' && typeof onComplete === 'function') {
+      try { onComplete(); } catch { /* no-op */ }
+    }
+    if (kind === 'cancel' && typeof onCancel === 'function') {
+      try { onCancel(); } catch { /* no-op */ }
+    }
+  };
+
+  try {
+    viewer.camera.flyTo({
+      destination,
+      orientation: {
+        heading: Cesium.Math.toRadians(heading),
+        pitch: Cesium.Math.toRadians(pitch),
+        roll: 0,
+      },
+      duration,
+      complete: () => finish('complete'),
+      cancel: () => {
+        try { releaseZoom(); } catch { /* ignore */ }
+        finish('cancel');
+      },
+    });
+  } catch (error) {
+    console.warn('[flyToStreetLevel] flyTo failed', error);
+    try { releaseZoom(); } catch { /* ignore */ }
+    throw error;
+  }
+
+  return { eyeHeightM, releaseZoom, cameraHeightM: cameraHeight };
+}
+
 export function flyToLandmark(viewer, lat, lon, options = {}) {
   const {
     range = 500,
@@ -466,6 +574,30 @@ export async function searchAndFlyTo(viewer, query, options = {}) {
   const requestedRange = finitePositive(options.range);
   const duration = finitePositive(options.duration) || 3.0;
   const navigationMode = geocodeNavigationMode(types);
+
+  // Pedestrian / street-level: eye-height camera at the geocoded point (Cloudy /street-level).
+  if (options.viewMode === 'street' || options.streetLevel === true) {
+    if (!mayFly()) return CANCELLED_SEARCH;
+    flyToStreetLevel(viewer, lat, lng, {
+      duration: Math.min(duration, 2.8),
+      pitch: Number.isFinite(Number(options.pitch)) ? Number(options.pitch) : -12,
+      heading: Number.isFinite(Number(options.heading)) ? Number(options.heading) : 30,
+      eyeHeightM: Number.isFinite(Number(options.eyeHeightM)) ? Number(options.eyeHeightM) : STREET_LEVEL_EYE_HEIGHT_M,
+      onStart: options.onStart,
+      onComplete: options.onComplete,
+      onCancel: options.onCancel,
+      keepStreetZoom: options.keepStreetZoom !== false,
+    });
+    return {
+      label,
+      navigationMode: 'street-level',
+      rangeM: STREET_LEVEL_EYE_HEIGHT_M,
+      latitude: lat,
+      longitude: lng,
+      streetLevel: true,
+    };
+  }
+
 
   const explicitOverview = options.viewMode === 'overview';
 

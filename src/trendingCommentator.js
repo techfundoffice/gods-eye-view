@@ -61,6 +61,28 @@ export function initTrendingCommentator(doc = globalThis.document, options = {})
 
   root.classList.add('gev-trending-commentator');
   root.replaceChildren();
+  root.dataset.minimized = 'true';
+  const windowBar = doc.createElement('div');
+  windowBar.className = 'gev-home-video-window-bar';
+  const windowTitle = doc.createElement('span');
+  windowTitle.textContent = 'TRENDING AI COMMENTATOR';
+  const minimizeButton = doc.createElement('button');
+  minimizeButton.type = 'button';
+  minimizeButton.textContent = '□';
+  minimizeButton.setAttribute('data-home-video-minimize', '');
+  minimizeButton.setAttribute('aria-expanded', 'false');
+  minimizeButton.setAttribute('title', 'Restore trending AI commentator');
+  minimizeButton.setAttribute('aria-label', 'Restore trending AI commentator');
+  const toggleMinimized = () => {
+    const minimized = root.dataset.minimized !== 'true';
+    root.dataset.minimized = String(minimized);
+    minimizeButton.textContent = minimized ? '□' : '—';
+    minimizeButton.setAttribute('aria-expanded', String(!minimized));
+    minimizeButton.setAttribute('title', minimized ? 'Restore trending AI commentator' : 'Minimize trending AI commentator');
+    minimizeButton.setAttribute('aria-label', minimized ? 'Restore trending AI commentator' : 'Minimize trending AI commentator');
+  };
+  minimizeButton.addEventListener?.('click', toggleMinimized);
+  windowBar.append(windowTitle, minimizeButton);
   const desk = doc.createElement('div');
   desk.className = 'gev-trending-desk';
   const frame = doc.createElement('div');
@@ -72,7 +94,7 @@ export function initTrendingCommentator(doc = globalThis.document, options = {})
   const copy = doc.createElement('div');
   copy.className = 'gev-trending-copy';
   desk.append(frame, copy, status);
-  root.append(desk);
+  root.append(windowBar, desk);
 
   const setState = (value, tone = '') => {
     status.textContent = value;
@@ -189,6 +211,12 @@ export function initTrendingCommentator(doc = globalThis.document, options = {})
   const refreshTimer = (doc.defaultView || globalThis).setInterval(refresh, 30000);
   return {
     refresh,
-    stop() { stopped = true; stopTimers(); clearInterval(refreshTimer); current = null; },
+    stop() {
+      stopped = true;
+      stopTimers();
+      clearInterval(refreshTimer);
+      minimizeButton.removeEventListener?.('click', toggleMinimized);
+      current = null;
+    },
   };
 }

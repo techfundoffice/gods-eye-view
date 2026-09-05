@@ -19402,6 +19402,49 @@ nav.left-yt-chrome {
   transition: width var(--transition-smooth);
 }
 
+.gev-home-video-window-bar {
+  min-height: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 3px 0 7px;
+  box-sizing: border-box;
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+}
+
+.gev-home-video-window-bar button {
+  width: 24px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 3px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+  font: 700 14px/1 var(--font-mono);
+  cursor: pointer;
+}
+
+.gev-home-video-window-bar button:hover {
+  color: var(--accent-cyan);
+  border-color: var(--accent-cyan);
+}
+
+.gev-home-video[data-minimized="true"] {
+  width: 220px;
+  padding: 3px;
+  gap: 0;
+}
+
+.gev-home-video[data-minimized="true"] > :not(.gev-home-video-window-bar) {
+  display: none !important;
+}
+
 .gev-home-video[data-size="md"] { width: var(--gev-home-video-md); }
 
 /* Fullscreen: the browser owns the box, so drop the floating chrome. */

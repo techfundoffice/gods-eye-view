@@ -28,7 +28,7 @@ const location = {
   latitude: number({ minimum: -90, maximum: 90 }),
   longitude: number({ minimum: -180, maximum: 180 }),
   rangeM: number({ minimum: 100, maximum: 20_000_000 }),
-  viewMode: enumeration('close', 'overview'),
+  viewMode: enumeration('close', 'overview', 'street'),
   waitForArrival: boolean,
 };
 
@@ -163,7 +163,7 @@ const Y_TOOLS = ['get_current_view_state', 'get_entity_context', 'analyst_query'
 const Z_TOOLS = ['fly_to_location', 'select_nearest_aircraft', 'adjust_camera_zoom', 'zoom_to_globe', 'move_camera', 'frame_overhead', 'fly_route', 'stop_tracking'];
 
 /** Exact GEV ACTIONS reply for `/help`. The space before the first comma is intentional. */
-export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /fly <place>, /search-location <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
+export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /fly <place>, /search-location <place>, /street-level <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
 
 /** Slash command → first-run Mission Control choice. `/explore-manually` is required. */
 export const PUBLIC_VIEW_PRESETS = deepFreeze({
@@ -200,6 +200,7 @@ export const PUBLIC_COMMAND_REGISTRY = deepFreeze({
   '/scenes': { command: '/scenes', mode: 'execute', description: 'Alias for /scene', requiresText: false, enabled: true, tools: ['control_scene'] },
   '/location': { command: '/location', mode: 'navigate', description: 'Alias for /fly', requiresText: true, enabled: true, tools: ['fly_to_location'] },
   '/search-location': { command: '/search-location', mode: 'navigate', description: 'Search LOCATION and fly close', requiresText: true, enabled: true, tools: ['fly_to_location'] },
+  '/street-level': { command: '/street-level', mode: 'navigate', description: 'Fly to pedestrian street-level at a place', requiresText: true, enabled: true, tools: ['fly_to_location'] },
   '/layers': { command: '/layers', mode: 'execute', description: 'Alias for /layer', requiresText: true, enabled: true, tools: ['set_layer_visibility'] },
 });
 
@@ -343,22 +344,27 @@ export function resolvePublicSlashTool(value) {
       reply: `View preset → ${PUBLIC_VIEW_PRESETS[command]}`,
     };
   }
-  if (command === '/fly' || command === '/location' || command === '/search-location') {
-    const query = request.replace(/[.?!]+$/, '').trim();
-    if (!query) return { ok: false, reason: 'request-required', command, mode };
+  if (command === '/fly' || command === '/location' || command === '/search-location' || command === '/street-level') {
+    const query = request || null;
+    if (!query) {
+      return { ok: false, reason: 'request-required', command, mode, tool: null, reply: `${command} needs a place name — try ${command} Austin` };
+    }
+    const isStreet = command === '/street-level';
     const isSearch = command === '/search-location';
-    const viewMode = isSearch ? 'close' : 'overview';
-    // Explicit place search must NOT inherit the current camera viewport bias
-    // (e.g. searching NYC while parked over NZ → Cesium "left is required" / failed search).
+    const viewMode = isStreet ? 'street' : (isSearch ? 'close' : 'overview');
     return {
-      ok: true, command, mode,
+      ok: true,
+      command,
+      mode,
       tool: {
         name: 'fly_to_location',
-        arguments: isSearch
+        arguments: (isSearch || isStreet)
           ? { query, viewMode, skipViewBias: true }
           : { query, viewMode },
       },
-      reply: `Flying to ${query}`,
+      reply: isStreet
+        ? `Going street-level at ${query}`
+        : (isSearch ? `Searching LOCATION for ${query}` : `Flying to ${query}`),
     };
   }
   if (command === '/layer' || command === '/layers') {

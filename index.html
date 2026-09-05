@@ -36,7 +36,11 @@
          playlist; viewer recommendations are moderated server-side before they
          ever reach this markup. -->
     <div class="gev-home-video-rail">
-      <section id="gev-home-video" class="gev-home-video" data-size="sm" aria-label="Home video player">
+      <section id="gev-home-video" class="gev-home-video" data-size="sm" data-minimized="true" aria-label="Home video player">
+        <div class="gev-home-video-window-bar">
+          <span>VIDEO PLAYER 1</span>
+          <button type="button" data-home-video-minimize aria-expanded="false" title="Restore video player 1" aria-label="Restore video player 1">□</button>
+        </div>
         <div class="gev-home-video-frame">
           <div id="gev-home-video-mount" class="gev-home-video-mount"></div>
         </div>
@@ -60,7 +64,7 @@
         <p class="gev-home-video-hint">or comment <code>/youtube-channel &lt;url&gt;</code> on the live stream</p>
       </section>
 
-      <section id="gev-split-view" class="gev-home-video" data-size="sm" aria-label="Split view player">
+      <section id="gev-split-view" class="gev-home-video" data-size="sm" data-minimized="true" aria-label="Split view player">
         <div class="gev-home-video-frame">
           <div id="gev-split-view-mount" class="gev-home-video-mount"></div>
         </div>
@@ -84,7 +88,11 @@
         <p class="gev-home-video-hint">or comment <code>/youtube-channel &lt;url&gt;</code> on the live stream</p>
       </section>
 
-      <section id="gev-video-player-2" class="gev-home-video" data-size="sm" aria-label="Video player 2">
+      <section id="gev-video-player-2" class="gev-home-video" data-size="sm" data-minimized="true" aria-label="Video player 2">
+        <div class="gev-home-video-window-bar">
+          <span>VIDEO PLAYER 2</span>
+          <button type="button" data-home-video-minimize aria-expanded="false" title="Restore video player 2" aria-label="Restore video player 2">□</button>
+        </div>
         <div class="gev-home-video-frame">
           <div id="gev-video-player-2-mount" class="gev-home-video-mount"></div>
         </div>
@@ -341,6 +349,7 @@
                   <select id="hermes-box-skills-select" class="hermes-box-skills-select" aria-label="/skills">
                     <option value="">/skills</option>
                     <option value="/search-location">/search-location</option>
+                    <option value="/street-level">/street-level</option>
                   </select>
                   <input
                     id="hermes-box-skills-place"
@@ -349,7 +358,7 @@
                     hidden
                     placeholder="New York, NY"
                     maxlength="200"
-                    aria-label="Place for /search-location"
+                    aria-label="Place for location skills"
                     autocomplete="off"
                     spellcheck="false"
                   />

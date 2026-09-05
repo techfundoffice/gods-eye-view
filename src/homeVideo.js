@@ -216,6 +216,7 @@ export function initHomeVideo(doc = globalThis.document, options = {}) {
   const nowEl = byId(doc, childId(rootId, 'now'));
   const queueEl = byId(doc, childId(rootId, 'queue'));
   const sizeButtons = [...root.querySelectorAll('[data-home-video-size]')];
+  const minimizeButton = root.querySelector('[data-home-video-minimize]');
 
   const win = doc.defaultView || globalThis;
   const storageKey = storageKeyFor(rootId);
@@ -229,6 +230,7 @@ export function initHomeVideo(doc = globalThis.document, options = {}) {
   let unmuteAttempted = false;
   let refreshTimer = 0;
   let stopped = false;
+  let minimized = true;
 
   const setStatus = (text, tone = '') => {
     if (!statusEl) return;
@@ -251,6 +253,25 @@ export function initHomeVideo(doc = globalThis.document, options = {}) {
       button.setAttribute('aria-pressed', String(button.dataset.homeVideoSize === size));
     }
     publishHeight();
+  };
+
+  const renderMinimized = () => {
+    root.dataset.minimized = String(minimized);
+    if (minimizeButton) {
+      minimizeButton.textContent = minimized ? '□' : '—';
+      minimizeButton.setAttribute('aria-expanded', String(!minimized));
+      minimizeButton.setAttribute('title', minimized ? 'Restore video player' : 'Minimize video player');
+      minimizeButton.setAttribute('aria-label', minimized ? 'Restore video player' : 'Minimize video player');
+    }
+    publishHeight();
+  };
+
+  const onMinimizeClick = (event) => {
+    const button = event.target.closest?.('[data-home-video-minimize]');
+    if (!button) return;
+    event.preventDefault();
+    minimized = !minimized;
+    renderMinimized();
   };
 
   const play = (ref, { loop } = {}) => {
@@ -491,6 +512,7 @@ export function initHomeVideo(doc = globalThis.document, options = {}) {
   doc.addEventListener('keydown', onFirstGesture, gestureOptions);
 
   root.addEventListener('click', onSizeClick);
+  root.addEventListener('click', onMinimizeClick);
   form?.addEventListener('submit', onSubmit);
   sourceSelect?.addEventListener('change', onSourceChange);
   doc.addEventListener('fullscreenchange', onFullscreenChange);
@@ -499,6 +521,7 @@ export function initHomeVideo(doc = globalThis.document, options = {}) {
   if (measured() !== root) resizeObserver?.observe(measured());
 
   renderSize();
+  renderMinimized();
   // Paint the seed default immediately so the player is never a blank box while
   // the config request is in flight.
   play(parseYoutubeUrl(DEFAULT_VIDEO_URL));
@@ -541,6 +564,7 @@ export function initHomeVideo(doc = globalThis.document, options = {}) {
       doc.removeEventListener('pointerdown', onFirstGesture, gestureOptions);
       doc.removeEventListener('keydown', onFirstGesture, gestureOptions);
       root.removeEventListener('click', onSizeClick);
+      root.removeEventListener('click', onMinimizeClick);
       form?.removeEventListener('submit', onSubmit);
       sourceSelect?.removeEventListener('change', onSourceChange);
       doc.removeEventListener('fullscreenchange', onFullscreenChange);
