@@ -62,6 +62,7 @@ function applyAutoPilotIntent(intent, windowRef, injectedDirector, raw) {
     return { ok: false, error: 'Auto-pilot director unavailable', command: '/auto-pilot', source };
   }
   if (intent === 'stop') {
+    try { windowRef?.sessionStorage?.setItem?.('gev:auto-pilot', 'off'); } catch { /* ignore */ }
     const result = director.stop() || {};
     return {
       ok: true,
@@ -72,6 +73,7 @@ function applyAutoPilotIntent(intent, windowRef, injectedDirector, raw) {
       command: '/auto-pilot',
     };
   }
+  try { windowRef?.sessionStorage?.setItem?.('gev:auto-pilot', 'on'); } catch { /* ignore */ }
   const result = director.start() || {};
   return {
     ok: true,
@@ -242,11 +244,14 @@ export function initHermesBoxChat({
   const chat = documentRef?.getElementById?.('hermes-box-chat');
   const thread = documentRef?.getElementById?.('hermes-box-thread');
   const empty = documentRef?.getElementById?.('hermes-box-empty');
+  const composerRoot = documentRef?.getElementById?.('hermes-box-composer');
   const input = documentRef?.getElementById?.('hermes-box-input');
   const sendBtn = documentRef?.getElementById?.('hermes-box-send');
   if (!root || !chat || !thread || !input || !sendBtn) return null;
 
   chat.classList.add('hermes-box-chat--grok');
+  const topbar = documentRef.getElementById('hermes-box-topbar');
+  if (composerRoot && topbar && topbar.parentElement !== composerRoot) composerRoot.prepend?.(topbar);
 
   const recentBtn = documentRef.getElementById('hermes-box-recent-tasks');
   const recentPanel = documentRef.getElementById('hermes-box-recent-panel');
@@ -1532,6 +1537,13 @@ export function initHermesBoxChat({
 
     const runImmediateSkill = async (skill) => {
       try {
+        // Route through ask() so it behaves like a fake user send:
+        // user bubble, leave starters, Hermes narration in the thread.
+        if (skill === '/auto-pilot' || skill === '/autopilot' || parseAutoPilotIntent(skill)) {
+          if (input) input.value = '';
+          await ask(skill === '/autopilot' ? '/auto-pilot' : skill, { source: 'skills-auto' });
+          return;
+        }
         const result = await runSlashSkill(skill, '');
         if (result?.ok === false || result?.cancelled) {
           appendBubble(
@@ -1545,7 +1557,8 @@ export function initHermesBoxChat({
         }
       } finally {
         hidePlace();
-        select.value = '';
+        // Keep /auto-pilot selected as the default affordance.
+        try { select.value = skill === '/auto-pilot' || skill === '/autopilot' ? '/auto-pilot' : ''; } catch { /* ignore */ }
         if (placeInput) delete placeInput.dataset.activeSkill;
       }
     };
@@ -2027,9 +2040,27 @@ export function initHermesBoxChat({
     });
   });
 
+
   restore();
   syncEmpty();
   autosize();
+
+  // Fake-user boot: leave the starter screen and start Hermes auto-pilot
+  // without requiring the gold send. Runs once when the thread is empty.
+  const bootAutoPilot = () => {
+    try {
+      if (history.length > 0) return;
+      if (director?.isRunning?.()) return;
+      if (input) input.value = '';
+      void ask('/auto-pilot', { source: 'auto-pilot-boot' });
+    } catch { /* ignore */ }
+  };
+  // Wait a tick so the globe runner can bind via setRunner.
+  try {
+    windowRef.setTimeout?.(bootAutoPilot, 700);
+  } catch {
+    bootAutoPilot();
+  }
 
   const api = {
     ask,
@@ -2048,5 +2079,28 @@ export function initHermesBoxChat({
     },
   };
   try { windowRef.__gevHermesBox = api; } catch { /* ignore */ }
+
+  // Live-show default: keep Hermes director flying unless user stopped this session.
+  try {
+    const pref = String(storage?.getItem?.('gev:auto-pilot') || 'on').toLowerCase();
+    if (pref !== 'off') {
+      let tries = 0;
+      const kick = () => {
+        tries += 1;
+        try {
+          if (director.isRunning?.()) return;
+          const live = boundRunner || windowRef?.__godsEyeView?.voiceCommands?.runner;
+          if (typeof live !== 'function' && tries < 20) {
+            windowRef?.setTimeout?.(kick, 500);
+            return;
+          }
+          try { storage?.setItem?.('gev:auto-pilot', 'on'); } catch { /* ignore */ }
+          director.start();
+        } catch { /* ignore */ }
+      };
+      windowRef?.setTimeout?.(kick, 1200);
+    }
+  } catch { /* ignore */ }
+
   return api;
 }

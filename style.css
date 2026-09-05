@@ -18805,8 +18805,12 @@ body #left-panel-stack #scene-shot-list {
 
 #admin-stamp-stack #youtube-comments-panel #hermes-agent-card {
   min-height: 0 !important;
-  max-height: min(68vh, 42rem) !important;
+  /* Much taller Cloudy / Hermes conversation so the thread is the show */
+  max-height: min(86vh, 58rem) !important;
+  height: min(86vh, 58rem) !important;
   overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
 }
 
 
@@ -19961,6 +19965,9 @@ body.ui-clean-view .gev-home-video-rail {
   gap: 0.45rem;
   width: 100%;
   min-width: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
   margin: 0;
   padding: 0.4rem 0.35rem 0.45rem;
   border: 1px solid rgba(255, 210, 74, 0.22);
@@ -20054,7 +20061,9 @@ body.ui-clean-view .gev-home-video-rail {
   flex-direction: column;
   gap: 0.45rem;
   width: 100%;
-  max-height: 14rem;
+  flex: 1 1 auto;
+  min-height: 18rem;
+  max-height: none;
   margin: 0;
   padding: 0.1rem 0.1rem 0.2rem;
   overflow-x: hidden;
@@ -22460,3 +22469,52 @@ details.hermes-box-diagnostics {
   }
 }
 /* === /CLOUDY_EXPRESSION_SLOT_FINAL_V1 === */
+
+
+/* === GEV_HERMES_AUTOPILOT_TALL_V1 === */
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card {
+  max-height: min(86vh, 58rem) !important;
+  height: min(86vh, 58rem) !important;
+}
+#hermes-box-chat.hermes-box-chat--grok,
+#hermes-box-chat {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+#hermes-box-thread {
+  flex: 1 1 auto !important;
+  min-height: 22rem !important;
+  max-height: none !important;
+}
+#hermes-box-chat[data-empty="false"] #hermes-box-empty,
+#hermes-box-chat[data-empty="false"] #hermes-box-starters {
+  display: none !important;
+}
+
+/* === GEV_CLOUDY_INSIDE_HERMES_CARD_V1 ===
+   Keep the idle mascot, controls, starter prompts, and composer together.
+   The auto-pilot tall layout is reserved for an active conversation. */
+#youtube-comments-panel #hermes-agent-card:has(#hermes-box-chat[data-empty="true"]),
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card:has(#hermes-box-chat[data-empty="true"]) {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  max-height: min(86vh, 42rem) !important;
+}
+
+#youtube-comments-panel #hermes-box-chat.hermes-box-chat--grok[data-empty="true"],
+#hermes-box-chat.hermes-box-chat--grok[data-empty="true"] {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+#hermes-box-chat.hermes-box-chat--grok[data-empty="true"] #hermes-box-empty {
+  flex: 0 0 auto !important;
+  overflow: visible !important;
+}
+
+#hermes-box-chat.hermes-box-chat--grok[data-empty="true"] #hermes-box-composer,
+#hermes-box-chat.hermes-box-chat--grok[data-empty="true"] #hermes-box-composer.hermes-box-composer--native {
+  margin-top: 0.25rem !important;
+}
+/* === /GEV_CLOUDY_INSIDE_HERMES_CARD_V1 === */

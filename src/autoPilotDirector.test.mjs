@@ -1,15 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  AUTO_PILOT_GARNISHES,
-  AUTO_PILOT_OFF_REPLY,
-  AUTO_PILOT_ON_REPLY,
-  AUTO_PILOT_SEED_CITIES,
-  createAutoPilotDirector,
-  isEmptyOrFallbackResult,
-  parseAutoPilotIntent,
-  planEpisode,
-} from './autoPilotDirector.js';
+import { AUTO_PILOT_GARNISHES, AUTO_PILOT_OFF_REPLY, AUTO_PILOT_ON_REPLY, AUTO_PILOT_SEED_CITIES, createAutoPilotDirector, isEmptyOrFallbackResult, parseAutoPilotIntent, pickAvoiding, planEpisode } from './autoPilotDirector.js';
 
 test('parseAutoPilotIntent maps slash and NL start/stop', () => {
   assert.equal(parseAutoPilotIntent('/auto-pilot'), 'start');
@@ -26,26 +17,20 @@ test('parseAutoPilotIntent maps slash and NL start/stop', () => {
   assert.equal(parseAutoPilotIntent('/fly Paris'), null);
 });
 
-test('planEpisode cycles cities and rotates exactly one garnish', () => {
-  const seenCities = new Set();
-  const seenGarnish = new Set();
-  for (let i = 0; i < AUTO_PILOT_SEED_CITIES.length * 2; i += 1) {
-    const plan = planEpisode(i);
-    assert.ok(plan.city.label);
-    assert.ok(plan.garnish.tool);
-    assert.ok(plan.hook);
-    assert.ok(plan.question);
-    assert.ok(plan.reset === 'default-view' || plan.reset === 'gods-eye-view');
-    seenCities.add(plan.city.id);
-    seenGarnish.add(plan.garnish.id);
-    const again = planEpisode(i);
-    assert.equal(again.city.id, plan.city.id);
-    assert.equal(again.garnish.id, plan.garnish.id);
-  }
-  assert.equal(seenCities.size, AUTO_PILOT_SEED_CITIES.length);
-  assert.equal(seenGarnish.size, AUTO_PILOT_GARNISHES.length);
-  assert.notEqual(planEpisode(0).garnish.id, planEpisode(1).garnish.id);
+test('planEpisode picks cities and one garnish while avoiding recent ids', () => {
+  const a = planEpisode(0, { recentCityIds: [], recentGarnishIds: [], rand: () => 0.1 });
+  const b = planEpisode(1, {
+    recentCityIds: [a.city.id],
+    recentGarnishIds: [a.garnish.id],
+    rand: () => 0.7,
+  });
+  assert.ok(a.city?.id);
+  assert.ok(a.garnish?.id);
+  assert.notEqual(a.city.id, b.city.id);
+  assert.ok(AUTO_PILOT_SEED_CITIES.length >= 30);
+  assert.ok(AUTO_PILOT_GARNISHES.length >= 12);
 });
+
 
 test('isEmptyOrFallbackResult skips empty CCTV / traffic FALLBACK', () => {
   assert.equal(isEmptyOrFallbackResult(null), true);
