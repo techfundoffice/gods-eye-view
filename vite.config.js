@@ -7900,6 +7900,31 @@ function adminConsoleApi() {
   };
 }
 
+/** Serve the standalone mascot lab at its clean directory-style URL. */
+function mascotDemoRoute() {
+  const install = (middlewares) => {
+    middlewares.use((req, _res, next) => {
+      const pathname = String(req.url || '').split('?', 1)[0];
+      if (pathname === '/mascot-demo' || pathname === '/mascot-demo/') {
+        const query = String(req.url || '').includes('?')
+          ? String(req.url).slice(String(req.url).indexOf('?'))
+          : '';
+        req.url = `/mascot-demo/index.html${query}`;
+      }
+      next();
+    });
+  };
+  return {
+    name: 'mascot-demo-route',
+    configureServer(server) {
+      install(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      install(server.middlewares);
+    },
+  };
+}
+
 /**
  * Main Vite configuration factory.
  *
@@ -7919,6 +7944,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       cesium(),
+      mascotDemoRoute(),
       adminConsoleApi(),
       youtubeProxy(),
       openSkyProxy(),

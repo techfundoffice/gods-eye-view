@@ -1283,6 +1283,7 @@ export function initHermesBoxChat({
       return 'Other';
     };
     const PLACE_DEFAULTS = {
+      '/auto-pilot': 'on',
       '/search-location': 'New York, NY',
       '/street-level': 'New York, NY',
       '/fly': 'New York, NY',
@@ -1299,6 +1300,7 @@ export function initHermesBoxChat({
       '/z': '',
     };
     const PLACE_HINTS = {
+      '/auto-pilot': 'on|off',
       '/search-location': 'New York, NY',
       '/street-level': 'New York, NY',
       '/fly': 'City or address',
@@ -1322,16 +1324,25 @@ export function initHermesBoxChat({
     );
 
     const populateSkillsSelect = () => {
-      const keep = documentRef.createElement('option');
-      keep.value = '';
-      keep.textContent = '/skills';
-      select.replaceChildren(keep);
+      // Default shown above /skills: /auto-pilot
+      const autoOpt = documentRef.createElement('option');
+      autoOpt.value = '/auto-pilot';
+      autoOpt.textContent = '/auto-pilot';
+      autoOpt.title = PUBLIC_COMMAND_REGISTRY['/auto-pilot']?.description || 'Auto-pilot orbit';
+      autoOpt.dataset.requiresText = '0';
+      autoOpt.dataset.mode = 'navigate';
+
+      const skillsLabel = documentRef.createElement('option');
+      skillsLabel.value = '';
+      skillsLabel.textContent = '/skills';
+
+      select.replaceChildren(autoOpt, skillsLabel);
 
       const buckets = new Map();
       for (const name of GROUP_ORDER) buckets.set(name, []);
 
       const entries = Object.values(PUBLIC_COMMAND_REGISTRY || {})
-        .filter((e) => e && e.enabled !== false && e.command)
+        .filter((e) => e && e.enabled !== false && e.command && e.command !== '/auto-pilot')
         .slice()
         .sort((a, b) => String(a.command).localeCompare(String(b.command)));
 
@@ -1357,6 +1368,8 @@ export function initHermesBoxChat({
         }
         select.append(og);
       }
+
+      select.value = '/auto-pilot';
     };
     populateSkillsSelect();
 

@@ -120,6 +120,11 @@ test("resolvePublicSlashTool maps left-nav verbs", () => {
   assert.equal(resolvePublicSlashTool("/street-level 350 5th Ave, New York").tool?.name, "fly_to_location");
   assert.equal(resolvePublicSlashTool("/street-level 350 5th Ave, New York").tool?.arguments?.viewMode, "street");
   assert.equal(resolvePublicSlashTool("/street-level 350 5th Ave, New York").tool?.arguments?.skipViewBias, true);
+  assert.equal(resolvePublicSlashTool("/auto-pilot").tool?.name, "move_camera");
+  assert.equal(resolvePublicSlashTool("/auto-pilot").tool?.arguments?.motion, "orbit");
+  assert.equal(resolvePublicSlashTool("/auto-pilot").tool?.arguments?.mode, "continuous");
+  assert.equal(resolvePublicSlashTool("/auto-pilot off").tool?.arguments?.motion, "stop");
+
   assert.equal(resolvePublicSlashTool("/street-level 350 5th Ave, New York").tool?.arguments?.query, "350 5th Ave, New York");
   assert.equal(resolvePublicSlashTool("/layer flights off").tool?.arguments?.enabled, false);
   assert.equal(resolvePublicSlashTool("/layer cctv on").tool?.arguments?.layerId, "cctv");

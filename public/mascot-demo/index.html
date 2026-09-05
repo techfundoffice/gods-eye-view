@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Cloud Computer AI Mascot Lab</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%E2%98%81%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header>
+    <p class="eyebrow">CLOUD COMPUTER AI.COM</p>
+    <h1>Mascot expression engine</h1>
+    <p>Framework-agnostic state machine and live test bench for all 132 expressions.</p>
+  </header>
+
+  <main>
+    <section class="stage" aria-labelledby="live-title">
+      <div class="avatar-shell">
+        <img id="mascot-image" src="/cloud-expressions/001-happy.svg" alt="Cloud Computer AI mascot — happy" />
+      </div>
+      <div>
+        <p class="eyebrow" id="live-title">LIVE OUTPUT</p>
+        <output id="expression-status" aria-live="polite">happy · initial</output>
+        <p id="preload-status" class="preload" role="status">Preparing mascot pack…</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="lifecycle-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">REQUEST SIMULATOR</p>
+          <h2 id="lifecycle-title">Fake lifecycle</h2>
+        </div>
+        <button id="run-lifecycle" class="primary" type="button">Run full lifecycle</button>
+      </div>
+      <label for="sample-input">Request or intent</label>
+      <div class="input-row">
+        <input id="sample-input" value="Find severe weather and map active flights" />
+        <button id="inspect-text" type="button">Inspect text</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="states-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">DIRECT SIGNALS</p>
+          <h2 id="states-title">State controls</h2>
+        </div>
+      </div>
+      <div class="control-grid">
+        <button type="button" data-state="input">Listening</button>
+        <button type="button" data-state="input" data-meta='{"paused":true}'>Waiting</button>
+        <button type="button" data-state="input" data-meta='{"long":true}'>Reading</button>
+        <button type="button" data-state="processing">Processing</button>
+        <button type="button" data-state="success">Success</button>
+        <button type="button" data-state="error">Error</button>
+        <button type="button" data-state="blocked">Permission blocked</button>
+        <button type="button" data-state="offline">Offline</button>
+        <button type="button" data-state="warning">Warning</button>
+        <button type="button" data-state="goodnews">Good news</button>
+        <button type="button" data-state="badnews">Bad news</button>
+        <button type="button" data-state="surprise">Surprise</button>
+        <button type="button" data-state="task" data-meta='{"text":"hurricane forecast"}'>Weather</button>
+        <button type="button" data-state="task" data-meta='{"text":"basketball trophy"}'>Sports</button>
+        <button type="button" data-state="task" data-meta='{"text":"track military flights"}'>Tactical</button>
+        <button type="button" data-state="mute">Muted</button>
+        <button type="button" data-state="commercial">Commercial</button>
+        <button type="button" data-state="berightback">Be right back</button>
+        <button type="button" data-state="idle">Start idle clock</button>
+        <button type="button" data-state="activity">User returned</button>
+        <button type="button" data-state="goodbye">Session end</button>
+      </div>
+    </section>
+
+    <section class="panel gallery-panel" aria-labelledby="gallery-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">COMPLETE PACK</p>
+          <h2 id="gallery-title">132 expressions</h2>
+        </div>
+      </div>
+      <div id="expression-gallery" class="gallery"></div>
+    </section>
+  </main>
+
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

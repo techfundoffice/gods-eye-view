@@ -163,7 +163,7 @@ const Y_TOOLS = ['get_current_view_state', 'get_entity_context', 'analyst_query'
 const Z_TOOLS = ['fly_to_location', 'select_nearest_aircraft', 'adjust_camera_zoom', 'zoom_to_globe', 'move_camera', 'frame_overhead', 'fly_route', 'stop_tracking'];
 
 /** Exact GEV ACTIONS reply for `/help`. The space before the first comma is intentional. */
-export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /fly <place>, /search-location <place>, /street-level <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
+export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /auto-pilot [on|off], /fly <place>, /search-location <place>, /street-level <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
 
 /** Slash command → first-run Mission Control choice. `/explore-manually` is required. */
 export const PUBLIC_VIEW_PRESETS = deepFreeze({
@@ -202,6 +202,7 @@ export const PUBLIC_COMMAND_REGISTRY = deepFreeze({
   '/search-location': { command: '/search-location', mode: 'navigate', description: 'Search LOCATION and fly close', requiresText: true, enabled: true, tools: ['fly_to_location'] },
   '/street-level': { command: '/street-level', mode: 'navigate', description: 'Fly to pedestrian street-level at a place', requiresText: true, enabled: true, tools: ['fly_to_location'] },
   '/layers': { command: '/layers', mode: 'execute', description: 'Alias for /layer', requiresText: true, enabled: true, tools: ['set_layer_visibility'] },
+  '/auto-pilot': { command: '/auto-pilot', mode: 'navigate', description: 'Auto-pilot: continuous camera orbit (on|off)', requiresText: false, enabled: true, tools: ['move_camera'] },
 });
 
 export function publicCommandLegend() {
@@ -422,6 +423,30 @@ export function resolvePublicSlashTool(value) {
     }
     return { ok: true, command, mode, tool: { name: 'control_scene', arguments: args }, reply: `Scene ${action}` };
   }
+  if (command === '/auto-pilot') {
+    const tok = (request.split(/\s+/)[0] || 'on').toLowerCase();
+    if (/^(off|stop|disable|end)$/.test(tok)) {
+      return {
+        ok: true,
+        command,
+        mode,
+        tool: { name: 'move_camera', arguments: { motion: 'stop' } },
+        reply: 'Auto-pilot off',
+      };
+    }
+    // on | start | enable | toggle | bare /auto-pilot → continuous orbit
+    return {
+      ok: true,
+      command,
+      mode,
+      tool: {
+        name: 'move_camera',
+        arguments: { motion: 'orbit', mode: 'continuous', speed: 'normal' },
+      },
+      reply: 'Auto-pilot on',
+    };
+  }
+
   if (command === '/youtube-channel') {
     const url = String(request || '').trim();
     if (!url) {
