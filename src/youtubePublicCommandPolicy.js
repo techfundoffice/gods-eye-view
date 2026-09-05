@@ -422,7 +422,28 @@ export function resolvePublicSlashTool(value) {
     }
     return { ok: true, command, mode, tool: { name: 'control_scene', arguments: args }, reply: `Scene ${action}` };
   }
-  // Known slash but no deterministic tool (e.g. /x /y /z /youtube-channel) — leave to interpret.
+  if (command === '/youtube-channel') {
+    const url = String(request || '').trim();
+    if (!url) {
+      return {
+        ok: false,
+        reason: 'request-required',
+        command,
+        mode,
+        tool: null,
+        reply: '/youtube-channel needs a YouTube URL',
+      };
+    }
+    return {
+      ok: true,
+      command,
+      mode,
+      tool: { name: 'control_video_player', arguments: { action: 'play', url } },
+      reply: `Playing ${url}`,
+    };
+  }
+
+  // Known slash but no deterministic tool (e.g. /x /y /z) — leave to interpret / Cloudy.
   return { ok: false, reason: 'needs-interpret', command, mode };
 }
 

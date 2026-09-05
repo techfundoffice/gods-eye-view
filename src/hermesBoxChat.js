@@ -1289,8 +1289,8 @@ export function initHermesBoxChat({
       '/location': 'New York, NY',
       '/layer': 'traffic on',
       '/layers': 'traffic on',
-      '/youtube-channel': 'https://www.youtube.com/watch?v=',
-      '/cctv': 'next',
+      '/youtube-channel': 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+      '/cctv': 'on',
       '/radio': 'next',
       '/scene': 'next',
       '/scenes': 'next',
@@ -1381,6 +1381,24 @@ export function initHermesBoxChat({
       if (!cmd) return { ok: false, error: 'No skill' };
       const body = String(argsText || '').trim();
       const prompt = body ? `${cmd} ${body}` : cmd;
+
+      // /x /y /z (and any other needs-interpret slash) → Cloudy chat interpret.
+      try {
+        const resolved = resolvePublicSlashTool(prompt);
+        if (resolved && resolved.ok === false && resolved.reason === 'needs-interpret') {
+          void ask(prompt.replace(/^\/(?:x|y|z)\s+/i, '').trim() || prompt, {
+            source: 'skills-interpret',
+            slashCommand: cmd,
+          });
+          return {
+            ok: true,
+            reply: resolved.reply || `Sent ${cmd} to Cloudy…`,
+            source: 'skills-interpret',
+            command: cmd,
+          };
+        }
+      } catch { /* fall through to runner */ }
+
       const viaSlash = await maybeRunGlobeAction(prompt, windowRef, boundRunner);
       if (viaSlash) return viaSlash;
       return { ok: false, error: 'Globe navigator not ready yet — retry in a second' };
