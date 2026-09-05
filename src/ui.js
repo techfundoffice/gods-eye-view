@@ -3389,10 +3389,8 @@ export class StyleManager {
       // <select> dropdown (e.g. HUD layout) is focused and its native
       // type-ahead is in use, or while typing in a text field (M9).
       const isFormControl = e.target?.matches?.('select, input, textarea')
-        || e.target === this._locationSearch
+        || e.target === this._locationSearch;
       if (isFormControl && e.key !== 'Escape') return;
-      // Never steal clipboard / browser chords (Ctrl/Cmd+V paste into Cloudy).
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const keyMap = {
         '1': 'normal', '2': 'retro', '3': 'surveillance',
@@ -9455,7 +9453,6 @@ export class StyleManager {
         await this._submitTypedLocationSearch(query);
       }
     });
-
   }
 
   /**
@@ -9543,10 +9540,12 @@ export class StyleManager {
         // Set before _setActiveLocation(null) so its own mini-status
         // refresh already sees the destination — the readout never blinks
         // through "Location: --" on the way to the searched place.
-        this.applyFlyDestinationReadout({
-          ...(destination && typeof destination === 'object' ? destination : {}),
-          label: destination.label || query,
-        });
+        this._searchedLocationLabel = destination.label || query;
+        this._setActiveLocation(null);
+        this._currentPoi = null;
+        this._collapsePOIRow();
+        this._updateLocationMiniStatus();
+        this._showLocationStreetView(destination);
         clearSearch = true;
       } else {
         this._showToast(`Location not found: ${query}`);
@@ -9561,23 +9560,12 @@ export class StyleManager {
   }
 
   /**
-   * Shared LOCATION readout + Street View thumb after any fly-to
-   * (typed search, voice, slash, Cloudy /search-location).
-   * @param {{label?: string, latitude?: number, longitude?: number}|null} destination
+   * Public Street View thumb for `/street-level` and Hermes auto-pilot.
+   * Same preview the LOCATION search box already uses.
+   * @param {{latitude?: number, longitude?: number, label?: string}} destination
    * @returns {void}
    */
-  applyFlyDestinationReadout(destination) {
-    if (!destination) return;
-    const label = String(destination.label || '').trim();
-    if (label) {
-      this._searchedLocationLabel = label;
-      try {
-        this._setActiveLocation?.(null);
-        this._currentPoi = null;
-        this._collapsePOIRow?.();
-      } catch { /* ignore */ }
-      this._updateLocationMiniStatus?.();
-    }
+  showLocationStreetView(destination) {
     this._showLocationStreetView(destination);
   }
 

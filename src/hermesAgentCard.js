@@ -1,4 +1,4 @@
-import { classifyHermesTask, HERMES_TASK_LOGO_EVENT } from './hermesTaskLogo.js';
+import { classifyHermesTask, HERMES_TASK_LOGO_EVENT } from './cloudyHomeLogo.js';
 
 const HERMES_ENDPOINT = '/api/youtube-comment-harness/hermes';
 const MAX_CONTROLS = 80;

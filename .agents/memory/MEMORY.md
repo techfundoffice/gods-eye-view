@@ -14,3 +14,4 @@
 - [Capture-only agent transport](capture-only-agent-transport.md) — multimodal lease routes must align capture credentials, caller identity, cancellation, and media body budgets.
 - [Hermes training priority](hermes-training-priority.md) — finish an active bounded training task before releasing immediately queued viewer comments.
 - [Hermes WebUI coexistence](hermes-webui-coexistence.md) — reuse the pinned Agent install, but coordinate WebUI turns outside the YouTube-only admission gate.
+- [Vite build completion](vite-build-completion.md) — a successful production bundle may print completion yet keep the process open on a lingering handle.

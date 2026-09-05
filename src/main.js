@@ -62,6 +62,15 @@ import { initWebGLFallback } from './webglFallback.js';
 import { isTransientCesiumWorkerImportError } from './cesiumWorkerRecovery.js';
 import { captureHermesViewContext, initHermesAgentCard } from './hermesAgentCard.js';
 import { initHermesBoxChat } from './hermesBoxChat.js';
+import { CLOUDY_HOME_EVENT } from './cloudyHomeLogo.js';
+
+function publishCloudyHomeState(detail) {
+  try {
+    document.dispatchEvent(new CustomEvent(CLOUDY_HOME_EVENT, { detail }));
+  } catch {
+    /* Cloudy is decorative; core globe behavior must not depend on it. */
+  }
+}
 
 /**
  * GPU capability gate — evaluated at module scope, before ANY startup side
@@ -200,6 +209,12 @@ const adminConsole = initAdminConsole();
 // headless / no-GPU load still has the composer. Voice attaches after globe init.
 const nextchat = initNextchat({ commandRegistry: PUBLIC_COMMAND_REGISTRY });
 
+// Apply the saved ADMIN logo before Cloudy claims the compact Hermes image.
+// The controller captures that applied URL as its emergency asset fallback.
+let imageLibrary = null;
+try { imageLibrary = initImageLibrary(document); }
+catch (err) { console.warn('[image-library]', err); }
+void imageLibrary;
 const hermesAgentCard = initHermesAgentCard();
 const hermesBoxChat = initHermesBoxChat();
 void hermesBoxChat;
@@ -256,7 +271,6 @@ async function init() {
     startupFallbackShown = true;
     clearStartupWatchdog();
     try { initLeftNavAutoscroll(document); } catch (err) { console.warn('[left-nav-autoscroll]', err); }
-    try { initImageLibrary(document); } catch (err) { console.warn('[image-library]', err); }
     try { initLeftYtChrome(document); } catch (err) { console.warn('[left-yt-chrome]', err); }
      try { initHomeVideo(document, { muted: true }); } catch (err) { console.warn('[home-video]', err); }
      try { initTrendingCommentator(document); }
@@ -585,6 +599,27 @@ async function init() {
     }
     // Restoration starts only after the complete production registry is sealed.
     dataManager.finalizeRegistrations(LAYER_STATE_REGISTRY);
+    dataManager.subscribe((change = {}) => {
+      const explicit = ['user', 'voice', 'tool'].includes(String(change.origin || ''));
+      if (!explicit) return;
+      if (['visibility-blocked', 'visibility-failed'].includes(change.type)) {
+        publishCloudyHomeState({
+          source: 'alert',
+          state: 'warning',
+          expression: 'hazard',
+          layerId: change.layerId,
+          text: change.error?.message || change.reason || '',
+        });
+        return;
+      }
+      if (change.type !== 'visibility' || change.enabled !== true) return;
+      const alertLayer = ['natural-hazards', 'nws-alerts'].includes(String(change.layerId || ''));
+      publishCloudyHomeState({
+        source: alertLayer ? 'alert' : 'map',
+        state: alertLayer ? 'warning' : 'layer-enabled',
+        layerId: change.layerId,
+      });
+    });
     if (import.meta.env.DEV) {
       window.__gevQaRegisterLayer = (targetManager, layerModule) => {
         if (targetManager !== dataManager) throw new Error('QA layer manager mismatch');
@@ -652,6 +687,13 @@ async function init() {
     viewer.trackedEntityChanged.addEventListener(() => {
       if (viewer.trackedEntity) holdContinuousRender('tracked-entity');
       else releaseContinuousRender('tracked-entity');
+      publishCloudyHomeState({
+        source: 'map',
+        state: viewer.trackedEntity ? 'tracking' : 'clear',
+        trackedEntity: Boolean(viewer.trackedEntity),
+        persistent: Boolean(viewer.trackedEntity),
+        text: viewer.trackedEntity?.name || viewer.trackedEntity?.id || '',
+      });
     });
 
     // Hidden-state suspension (perf wave 2): when the window/tab is hidden,
@@ -707,7 +749,6 @@ async function init() {
     hermesBoxChat?.setRunner?.(window.__godsEyeView.voiceCommands.runner);
     clearStartupWatchdog();
     try { initLeftNavAutoscroll(document); } catch (err) { console.warn('[left-nav-autoscroll]', err); }
-    try { initImageLibrary(document); } catch (err) { console.warn('[image-library]', err); }
     try { initLeftYtChrome(document); } catch (err) { console.warn('[left-yt-chrome]', err); }
      try { initHomeVideo(document, { muted: true }); } catch (err) { console.warn('[home-video]', err); }
      try { initTrendingCommentator(document); }

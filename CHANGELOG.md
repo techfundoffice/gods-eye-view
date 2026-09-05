@@ -3,6 +3,19 @@
 This changelog records public product changes. For the authoritative description
 of current runtime behavior, see [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md).
 
+## [Unreleased] — 2026-09-05
+
+### Added
+
+- **`/auto-pilot`** in Cloudy / Hermes chat starts a Hermes director that
+  flies the globe and talks in `#hermes-box-chat` — not a silent camera
+  orbit. `/auto-pilot off` (or "stop autopilot") ends the loop.
+- **`/street-level`** [place] does a close fly and keeps the existing
+  Street View thumbnail. Auto-pilot uses that same path each city.
+- The Cloudy `/` dropdown lists **`/auto-pilot` first**, then the Skills
+  group (`/fly`, `/street-level`, styles, layers, …). The slash registry
+  stays flat; grouping is UI-only.
+
 ## [Unreleased] — 2026-09-04
 
 ### Added

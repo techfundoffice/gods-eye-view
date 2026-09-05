@@ -1,6 +1,21 @@
 # Cloud Computer AI.com Current State
 
-Updated: September 4, 2026
+Updated: September 5, 2026
+
+> **2026-09-05 — `/auto-pilot` is a Hermes director, not a silent orbit.**
+> Cloudy / Hermes box chat (`#hermes-box-chat`) and matching NL
+> ("run on autopilot", "start autopilot", "stop autopilot") start
+> `src/autoPilotDirector.js`. Hermes posts a short bubble, then a
+> deterministic 4–5 minute city loop: famous hook (street-level or
+> thermal, or a soft orbit filler), seed-city fly, `/street-level` +
+> the existing Street View thumb, exactly one garnish (thermal / noir /
+> anime / flights / space-missions / live-contacts — never stacked),
+> a 20–30s chat question, then `/default-view` or `/gods-eye-view`.
+> `/auto-pilot off` stops the loop and bubbles "Auto-pilot off".
+> LLM auth is optional; the scheduler + existing GEV tools are the spine.
+> The Cloudy `/` picker lists `/auto-pilot` first, above the Skills group.
+> Empty CCTV / traffic FALLBACK gets one witty skip, no retry. Do not
+> treat `/auto-pilot` as `move_camera` orbit-only.
 
 > **2026-09-04 — Player 2 is an ADMIN-controlled trending YouTube AI
 > commentator.** Player 1 keeps its existing default/playlist/recommendation

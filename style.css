@@ -21176,6 +21176,58 @@ body.ui-clean-view .gev-home-video-rail {
   font-size: 1.05rem !important;
 }
 /* === /GEV_HERMES_COMPOSER_NATIVE_BAR_V1 === */
+#hermes-box-chat .hermes-box-slash-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  max-height: 14rem;
+  overflow: auto;
+  margin: 0 0 0.2rem;
+  padding: 0.35rem;
+  border: 1px solid rgba(255, 210, 74, 0.28);
+  border-radius: 0.7rem;
+  background: rgba(10, 14, 20, 0.96);
+}
+#hermes-box-chat .hermes-box-slash-menu[hidden] {
+  display: none;
+}
+#hermes-box-chat .hermes-box-slash-group {
+  padding: 0.28rem 0.4rem 0.1rem;
+  color: rgba(255, 210, 74, 0.78);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#hermes-box-chat .hermes-box-slash-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.28rem 0.4rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: #e8ecf4;
+  text-align: left;
+  cursor: pointer;
+}
+#hermes-box-chat .hermes-box-slash-item.is-active,
+#hermes-box-chat .hermes-box-slash-item:hover {
+  background: rgba(255, 210, 74, 0.12);
+}
+#hermes-box-chat .hermes-box-slash-item[data-default="true"] .hermes-box-slash-cmd {
+  color: #ffd24a;
+}
+#hermes-box-chat .hermes-box-slash-cmd {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.74rem;
+}
+#hermes-box-chat .hermes-box-slash-desc {
+  color: rgba(180, 190, 205, 0.72);
+  font-size: 0.64rem;
+}
 /* === GEV_HERMES_TOOL_BACKENDS_V1 === */
 #hermes-box-chat .hermes-box-attach-chips {
   display: flex !important;
@@ -22374,3 +22426,37 @@ details.hermes-box-diagnostics {
   background: #ffd24a;
   pointer-events: none;
 }
+
+/* === CLOUDY_EXPRESSION_SLOT_FINAL_V1 ===
+   Cloudy's standalone expression SVGs share the same portrait geometry, but
+   their intrinsic width/height must not be allowed to resize the chat card.
+   Keep the established logo footprint and let the artwork own the whole slot. */
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card #hermes-box-chat #hermes-box-logo-slot > img.youtube-chat-brand-logo[data-hermes-task-logo-managed="true"],
+#hermes-box-chat[data-empty="true"] #hermes-box-logo-slot > img.youtube-chat-brand-logo[data-hermes-task-logo-managed="true"],
+#hermes-box-logo-slot > img[data-hermes-task-logo-managed="true"],
+#hermes-box-logo-slot > img[src*="/cloud-expressions/"] {
+  display: block !important;
+  flex: 0 0 auto !important;
+  width: min(100%, 20rem) !important;
+  max-width: 20rem !important;
+  height: 11rem !important;
+  max-height: 11rem !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  background: #05090e !important;
+  opacity: 1;
+  contain: layout paint;
+  transition: opacity 150ms ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #admin-stamp-stack #youtube-comments-panel #hermes-agent-card #hermes-box-chat #hermes-box-logo-slot > img.youtube-chat-brand-logo[data-hermes-task-logo-managed="true"],
+  #hermes-box-chat[data-empty="true"] #hermes-box-logo-slot > img.youtube-chat-brand-logo[data-hermes-task-logo-managed="true"],
+  #hermes-box-logo-slot > img[data-hermes-task-logo-managed="true"],
+  #hermes-box-logo-slot > img[src*="/cloud-expressions/"] {
+    transition: none !important;
+  }
+}
+/* === /CLOUDY_EXPRESSION_SLOT_FINAL_V1 === */

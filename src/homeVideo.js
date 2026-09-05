@@ -17,6 +17,7 @@
  */
 
 import { DEFAULT_VIDEO_URL, parseYoutubeUrl } from './homeVideoModeration.js';
+import { CLOUDY_HOME_EVENT } from './cloudyHomeLogo.js';
 
 export const EVENT = 'gev:home-video';
 export const STORAGE_KEY = 'gev:home-video:v1';
@@ -350,7 +351,21 @@ export function initHomeVideo(doc = globalThis.document, options = {}) {
     const state = Number(payload.info);
     // onReady can be missed if the listening handshake lands late; PLAYING is
     // the backstop.
-    if (state === PLAYER_STATE_PLAYING) unmutePlayer();
+    if (state === PLAYER_STATE_PLAYING) {
+      unmutePlayer();
+      try {
+        doc.dispatchEvent(new win.CustomEvent(CLOUDY_HOME_EVENT, {
+          detail: {
+            source: 'media',
+            state: 'playing',
+            expression: 'video',
+            ttlMs: 5_000,
+          },
+        }));
+      } catch {
+        /* Cloudy is decorative; player state remains authoritative. */
+      }
+    }
     if (state === PLAYER_STATE_ENDED) advance();
   };
 

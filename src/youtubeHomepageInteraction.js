@@ -1,5 +1,7 @@
 import { PUBLIC_HELP_REPLY } from './youtubePublicCommandPolicy.js';
+import { parseAutoPilotIntent } from './autoPilotDirector.js';
 import { contextualFollowUps, formatUtcTime, FOLLOW_UP_WINDOW_MS } from './voice/nextchat.js';
+import { CLOUDY_HOME_EVENT } from './cloudyHomeLogo.js';
 
 /** Browser wait for local /feed memory. Not the YouTube InnerTube interval. */
 export const MEMORY_POLL_LIVE_MS = 800;
@@ -180,7 +182,21 @@ function renderChatActivity(activity, state = 'idle', viewer = '', onStarter = n
   activity.replaceChildren(...nodes);
 }
 
-function renderHermesAgent(els, state = 'idle', viewer = '') {
+function dispatchCloudyViewerState(els, state, text = '') {
+  const documentRef = els?.hermesCard?.ownerDocument || globalThis.document;
+  if (!documentRef?.dispatchEvent) return;
+  const EventCtor = documentRef.defaultView?.CustomEvent || globalThis.CustomEvent;
+  if (typeof EventCtor !== 'function') return;
+  documentRef.dispatchEvent(new EventCtor(CLOUDY_HOME_EVENT, {
+    detail: {
+      source: 'viewer',
+      state,
+      text: safeText(text, 500),
+    },
+  }));
+}
+
+function renderHermesAgent(els, state = 'idle', viewer = '', viewerText = '') {
   if (!els?.hermesCard) return;
   const activeViewer = safeText(viewer || 'VIEWER', 80);
   const channelLabel = 'youtube.com/@cloudcomputer Responding';
@@ -218,6 +234,7 @@ function renderHermesAgent(els, state = 'idle', viewer = '') {
     els.hermesStatus.append(headline, detail);
   }
   if (els.hermesDetail) els.hermesDetail.textContent = copy.detail;
+  dispatchCloudyViewerState(els, state, viewerText);
 }
 
 function isProcessing(comment) {
@@ -470,6 +487,7 @@ export function createYoutubeHomepageInteraction({
          els,
          waitingForTraining ? 'finishing' : waitingConversations.length ? 'observing' : 'idle',
          waitingForTraining ? viewerLabel(waitingConversations[0]) : '',
+          waitingConversations[0]?.text || '',
        );
       waitingConversations.forEach((comment, index) => appendWaitingRow(els.progressList, comment, index + 1, documentRef));
       if (waitingConversations.length) return;
@@ -482,7 +500,12 @@ export function createYoutubeHomepageInteraction({
     const processing = isProcessing(activeConversation);
     if (els.brand) els.brand.dataset.turnState = processing ? 'working' : 'reply';
      renderChatActivity(els.activity, processing ? 'working' : 'reply', viewerLabel(activeConversation));
-     renderHermesAgent(els, processing ? 'working' : 'reply', viewerLabel(activeConversation));
+     renderHermesAgent(
+       els,
+       processing ? 'working' : 'reply',
+       viewerLabel(activeConversation),
+       activeConversation.text,
+     );
     const row = documentRef.createElement('li');
     row.className = 'youtube-feed-item youtube-comment-thread youtube-active-conversation';
     appendCommentBody(row, activeConversation, documentRef);
@@ -696,6 +719,11 @@ export function createYoutubeHomepageInteraction({
       const id = `${safeText(message.videoId, 80)}:${safeText(message.id, 160)}`;
       if (!message.id || seen.has(id)) continue;
       remember(id);
+      dispatchCloudyViewerState(
+        commentsPanelEls(),
+        'comment',
+        message.text,
+      );
       const actions = Array.isArray(message.actions) ? message.actions : [];
       const agentRequested = Boolean(message.agentMode);
       const actionable = actions.length > 0 || (agentRequested && looksActionable(message.text));
@@ -763,6 +791,27 @@ export function createYoutubeHomepageInteraction({
       const commentId = safeText(command.commentId, 160);
       const commandVideoId = safeText(command.videoId, 80);
       const commandGeneration = Math.max(0, Number(command.generation) || generation);
+      if ((slash === '/auto-pilot' || slash === '/autopilot') && state === 'succeeded') {
+        const intent = parseAutoPilotIntent(command.comment || slash) || 'start';
+        try {
+          const director = globalThis.__gevAutoPilot;
+          if (intent === 'stop') director?.stop?.();
+          else director?.start?.();
+        } catch { /* ignore */ }
+        const answer = safeText(
+          command.answer,
+          240,
+        ) || (intent === 'stop' ? 'Auto-pilot off' : 'Auto-pilot on. Drop a city — or I will pick the next one.');
+        notifyAgentReply({
+          commentId,
+          videoId: commandVideoId,
+          generation: commandGeneration,
+          replyState: 'replied',
+          replyText: answer,
+          actionState: 'succeeded',
+        });
+        continue;
+      }
       if (slash === '/help' && state === 'succeeded') {
         const answer = safeText(command.answer, 1000) || PUBLIC_HELP_REPLY;
         if (typeof nextchat?.typeActionReply === 'function') {

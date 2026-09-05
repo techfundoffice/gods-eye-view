@@ -28,7 +28,7 @@ const location = {
   latitude: number({ minimum: -90, maximum: 90 }),
   longitude: number({ minimum: -180, maximum: 180 }),
   rangeM: number({ minimum: 100, maximum: 20_000_000 }),
-  viewMode: enumeration('close', 'overview', 'street'),
+  viewMode: enumeration('close', 'overview'),
   waitForArrival: boolean,
 };
 
@@ -141,6 +141,11 @@ const SCHEMAS = {
   }, { required: ['action'] }),
 };
 
+/** True when `/auto-pilot off` (or stop/end/disable) is the request body. */
+export function isAutoPilotStopRequest(value) {
+  return /^(off|stop|end|disable|cancel|quit)(?:\s+auto[-\s]?pilot)?\s*$/i.test(String(value || '').trim());
+}
+
 function deepFreeze(value) {
   if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
   Object.freeze(value);
@@ -163,7 +168,16 @@ const Y_TOOLS = ['get_current_view_state', 'get_entity_context', 'analyst_query'
 const Z_TOOLS = ['fly_to_location', 'select_nearest_aircraft', 'adjust_camera_zoom', 'zoom_to_globe', 'move_camera', 'frame_overhead', 'fly_route', 'stop_tracking'];
 
 /** Exact GEV ACTIONS reply for `/help`. The space before the first comma is intentional. */
-export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /auto-pilot [on|off], /fly <place>, /search-location <place>, /street-level <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
+export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /auto-pilot, /street-level, /fly <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
+
+/** Hermes start line for `/auto-pilot` (director loop, not orbit-only). */
+export const AUTO_PILOT_ON_REPLY = 'Auto-pilot on. Drop a city — or I will pick the next one.';
+
+/** Hermes stop line for `/auto-pilot off`. */
+export const AUTO_PILOT_OFF_REPLY = 'Auto-pilot off';
+
+/** Close-fly default when `/street-level` has no place. */
+export const DEFAULT_STREET_LEVEL_QUERY = 'Times Square, New York';
 
 /** Slash command → first-run Mission Control choice. `/explore-manually` is required. */
 export const PUBLIC_VIEW_PRESETS = deepFreeze({
@@ -175,6 +189,9 @@ export const PUBLIC_VIEW_PRESETS = deepFreeze({
 
 export const PUBLIC_COMMAND_REGISTRY = deepFreeze({
   '/help': { command: '/help', mode: 'help', description: 'List view commands', requiresText: false, enabled: true, tools: [] },
+  '/auto-pilot': { command: '/auto-pilot', mode: 'auto-pilot', description: 'Hermes flies the Earth (director loop)', requiresText: false, enabled: true, tools: [] },
+  '/autopilot': { command: '/autopilot', mode: 'auto-pilot', description: 'Alias for /auto-pilot', requiresText: false, enabled: true, tools: [] },
+  '/street-level': { command: '/street-level', mode: 'street-level', description: 'Close fly + Street View thumb', requiresText: false, enabled: true, tools: ['fly_to_location'] },
   '/live-contacts': { command: '/live-contacts', mode: 'live-contacts', description: 'Live contacts', requiresText: false, enabled: true, tools: ['run_view_preset'] },
   '/space-missions': { command: '/space-missions', mode: 'space-missions', description: 'Space missions', requiresText: false, enabled: true, tools: ['run_view_preset'] },
   '/environmental': { command: '/environmental', mode: 'environmental', description: 'Environmental view', requiresText: false, enabled: true, tools: ['run_view_preset'] },
@@ -199,10 +216,7 @@ export const PUBLIC_COMMAND_REGISTRY = deepFreeze({
   '/scene': { command: '/scene', mode: 'execute', description: 'SCENES list|play|stop|next|status', requiresText: false, enabled: true, tools: ['control_scene'] },
   '/scenes': { command: '/scenes', mode: 'execute', description: 'Alias for /scene', requiresText: false, enabled: true, tools: ['control_scene'] },
   '/location': { command: '/location', mode: 'navigate', description: 'Alias for /fly', requiresText: true, enabled: true, tools: ['fly_to_location'] },
-  '/search-location': { command: '/search-location', mode: 'navigate', description: 'Search LOCATION and fly close', requiresText: true, enabled: true, tools: ['fly_to_location'] },
-  '/street-level': { command: '/street-level', mode: 'navigate', description: 'Fly to pedestrian street-level at a place', requiresText: true, enabled: true, tools: ['fly_to_location'] },
   '/layers': { command: '/layers', mode: 'execute', description: 'Alias for /layer', requiresText: true, enabled: true, tools: ['set_layer_visibility'] },
-  '/auto-pilot': { command: '/auto-pilot', mode: 'navigate', description: 'Auto-pilot: continuous camera orbit (on|off)', requiresText: false, enabled: true, tools: ['move_camera'] },
 });
 
 export function publicCommandLegend() {
@@ -327,6 +341,28 @@ export function resolvePublicSlashTool(value) {
   if (command === '/help') {
     return { ok: true, command, mode, tool: null, reply: PUBLIC_HELP_REPLY };
   }
+  if (command === '/auto-pilot' || command === '/autopilot') {
+    const stop = isAutoPilotStopRequest(request);
+    return {
+      ok: true,
+      command: '/auto-pilot',
+      mode: 'auto-pilot',
+      tool: null,
+      autoPilot: stop ? 'stop' : 'start',
+      reply: stop ? AUTO_PILOT_OFF_REPLY : AUTO_PILOT_ON_REPLY,
+    };
+  }
+  if (command === '/street-level') {
+    const query = request.replace(/[.?!]+$/, '').trim() || DEFAULT_STREET_LEVEL_QUERY;
+    return {
+      ok: true,
+      command,
+      mode,
+      tool: { name: 'fly_to_location', arguments: { query, viewMode: 'close' } },
+      reply: `Street-level · ${query}`,
+      streetView: true,
+    };
+  }
 
   const style = styleIdForPublicCommand(command);
   if (style) {
@@ -345,27 +381,13 @@ export function resolvePublicSlashTool(value) {
       reply: `View preset → ${PUBLIC_VIEW_PRESETS[command]}`,
     };
   }
-  if (command === '/fly' || command === '/location' || command === '/search-location' || command === '/street-level') {
-    const query = request || null;
-    if (!query) {
-      return { ok: false, reason: 'request-required', command, mode, tool: null, reply: `${command} needs a place name — try ${command} Austin` };
-    }
-    const isStreet = command === '/street-level';
-    const isSearch = command === '/search-location';
-    const viewMode = isStreet ? 'street' : (isSearch ? 'close' : 'overview');
+  if (command === '/fly' || command === '/location') {
+    const query = request.replace(/[.?!]+$/, '').trim();
+    if (!query) return { ok: false, reason: 'request-required', command, mode };
     return {
-      ok: true,
-      command,
-      mode,
-      tool: {
-        name: 'fly_to_location',
-        arguments: (isSearch || isStreet)
-          ? { query, viewMode, skipViewBias: true }
-          : { query, viewMode },
-      },
-      reply: isStreet
-        ? `Going street-level at ${query}`
-        : (isSearch ? `Searching LOCATION for ${query}` : `Flying to ${query}`),
+      ok: true, command, mode,
+      tool: { name: 'fly_to_location', arguments: { query, viewMode: 'overview' } },
+      reply: `Flying to ${query}`,
     };
   }
   if (command === '/layer' || command === '/layers') {
@@ -423,52 +445,7 @@ export function resolvePublicSlashTool(value) {
     }
     return { ok: true, command, mode, tool: { name: 'control_scene', arguments: args }, reply: `Scene ${action}` };
   }
-  if (command === '/auto-pilot') {
-    const tok = (request.split(/\s+/)[0] || 'on').toLowerCase();
-    if (/^(off|stop|disable|end)$/.test(tok)) {
-      return {
-        ok: true,
-        command,
-        mode,
-        tool: { name: 'move_camera', arguments: { motion: 'stop' } },
-        reply: 'Auto-pilot off',
-      };
-    }
-    // on | start | enable | toggle | bare /auto-pilot → continuous orbit
-    return {
-      ok: true,
-      command,
-      mode,
-      tool: {
-        name: 'move_camera',
-        arguments: { motion: 'orbit', mode: 'continuous', speed: 'normal' },
-      },
-      reply: 'Auto-pilot on',
-    };
-  }
-
-  if (command === '/youtube-channel') {
-    const url = String(request || '').trim();
-    if (!url) {
-      return {
-        ok: false,
-        reason: 'request-required',
-        command,
-        mode,
-        tool: null,
-        reply: '/youtube-channel needs a YouTube URL',
-      };
-    }
-    return {
-      ok: true,
-      command,
-      mode,
-      tool: { name: 'control_video_player', arguments: { action: 'play', url } },
-      reply: `Playing ${url}`,
-    };
-  }
-
-  // Known slash but no deterministic tool (e.g. /x /y /z) — leave to interpret / Cloudy.
+  // Known slash but no deterministic tool (e.g. /x /y /z /youtube-channel) — leave to interpret.
   return { ok: false, reason: 'needs-interpret', command, mode };
 }
 

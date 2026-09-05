@@ -2,6 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { maybeRunGlobeAction, initHermesBoxChat } from './hermesBoxChat.js';
 
+test('maybeRunGlobeAction starts and stops the Hermes auto-pilot director', async () => {
+  const calls = [];
+  const director = {
+    start: () => {
+      calls.push('start');
+      return { ok: true, reply: 'Auto-pilot on. Drop a city — or I will pick the next one.' };
+    },
+    stop: () => {
+      calls.push('stop');
+      return { ok: true, reply: 'Auto-pilot off' };
+    },
+  };
+  const start = await maybeRunGlobeAction('/auto-pilot', {}, async () => ({ ok: true }), { director });
+  assert.equal(start.autoPilot, 'start');
+  assert.equal(start.tool, undefined);
+  assert.match(start.reply, /Auto-pilot on/);
+  const nl = await maybeRunGlobeAction('run on autopilot', {}, async () => ({ ok: true }), { director });
+  assert.equal(nl.autoPilot, 'start');
+  const stop = await maybeRunGlobeAction('stop autopilot', {}, async () => ({ ok: true }), { director });
+  assert.equal(stop.autoPilot, 'stop');
+  assert.equal(stop.reply, 'Auto-pilot off');
+  assert.deepEqual(calls, ['start', 'start', 'stop']);
+});
+
 test('maybeRunGlobeAction executes slash commands via injected runner', async () => {
   const calls = [];
   const runner = async (name, args) => {

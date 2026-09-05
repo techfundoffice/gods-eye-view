@@ -1,11 +1,14 @@
 import { resolvePublicSlashTool, PUBLIC_HELP_REPLY, PUBLIC_COMMAND_REGISTRY } from './youtubePublicCommandPolicy.js';
+import { createAutoPilotDirector, parseAutoPilotIntent } from './autoPilotDirector.js';
+import { cloudySlashMenuItems } from './cloudySlashMenu.js';
+import { createCloudyHomeLogoController } from './cloudyHomeLogo.js';
+
 /**
  * Hermes east-rail conversation box — Grok-Bot-style UX.
  * Sticky thread + composer, multi-turn session, parallel globe actions.
  *
  * @module hermesBoxChat
  */
-import { createHermesTaskLogoController } from './hermesTaskLogo.js';
 
 export const HERMES_BOX_CHAT_ENDPOINT = '/api/hermes/box-chat';
 export const HERMES_BOX_STORAGE_KEY = 'gev-hermes-box-thread-v1';
@@ -36,11 +39,61 @@ function saveThread(storage, rows) {
   } catch { /* ignore */ }
 }
 
+function showStreetViewThumb(windowRef, result) {
+  const dest = {
+    latitude: Number(result?.latitude),
+    longitude: Number(result?.longitude),
+    label: result?.label || result?.query,
+  };
+  try {
+    windowRef?.__godsEyeView?.styleManager?.showLocationStreetView?.(dest);
+  } catch { /* ignore */ }
+}
+
+function resolveAutoPilotDirector(windowRef, injected) {
+  if (injected) return injected;
+  return windowRef?.__gevAutoPilot || null;
+}
+
+function applyAutoPilotIntent(intent, windowRef, injectedDirector, raw) {
+  const director = resolveAutoPilotDirector(windowRef, injectedDirector);
+  const source = String(raw || '').trim().startsWith('/') ? 'slash' : 'nl';
+  if (!director) {
+    return { ok: false, error: 'Auto-pilot director unavailable', command: '/auto-pilot', source };
+  }
+  if (intent === 'stop') {
+    const result = director.stop() || {};
+    return {
+      ok: true,
+      action: 'auto-pilot',
+      autoPilot: 'stop',
+      reply: result.reply || 'Auto-pilot off',
+      source,
+      command: '/auto-pilot',
+    };
+  }
+  const result = director.start() || {};
+  return {
+    ok: true,
+    action: 'auto-pilot',
+    autoPilot: 'start',
+    already: Boolean(result.already),
+    reply: result.reply || 'Auto-pilot on. Drop a city — or I will pick the next one.',
+    source,
+    command: '/auto-pilot',
+  };
+}
+
 /** Shared slash + best-effort natural language → GEV runner (humans + Hermes). */
-export async function maybeRunGlobeAction(prompt, windowRef, injectedRunner = null) {
+export async function maybeRunGlobeAction(prompt, windowRef, injectedRunner = null, options = {}) {
   const runner = injectedRunner || windowRef?.__godsEyeView?.voiceCommands?.runner;
-  if (typeof runner !== 'function') return null;
   const raw = String(prompt || '').trim();
+  const director = options.director || null;
+  const autoIntent = parseAutoPilotIntent(raw);
+  if (autoIntent) {
+    return applyAutoPilotIntent(autoIntent, windowRef, director, raw);
+  }
+  if (typeof runner !== 'function') return null;
 
   const slash = resolvePublicSlashTool(raw);
   if (slash.ok) {
@@ -52,6 +105,9 @@ export async function maybeRunGlobeAction(prompt, windowRef, injectedRunner = nu
         ...slash.tool.arguments,
         ...(slash.tool.name === 'fly_to_location' ? { waitForArrival: true } : {}),
       });
+      if (slash.streetView || slash.tool.arguments?.viewMode === 'close') {
+        showStreetViewThumb(windowRef, result);
+      }
       return {
         ...(result && typeof result === 'object' ? result : { ok: true }),
         reply: slash.reply,
@@ -253,6 +309,23 @@ export function initHermesBoxChat({
     return tasks;
   };
 
+  const director = createAutoPilotDirector({
+    runner: (...args) => {
+      const live = boundRunner || windowRef?.__godsEyeView?.voiceCommands?.runner;
+      if (typeof live !== 'function') return { ok: false, error: 'No globe runner' };
+      return live(...args);
+    },
+    say: (message) => appendBubble('assistant', message, { source: 'auto-pilot' }),
+    streetView: (dest) => {
+      try { windowRef?.__godsEyeView?.styleManager?.showLocationStreetView?.(dest); } catch { /* ignore */ }
+    },
+    sleep: (ms) => new Promise((resolve) => {
+      const id = windowRef?.setTimeout?.(resolve, ms);
+      if (id == null) resolve();
+    }),
+  });
+  try { windowRef.__gevAutoPilot = director; } catch { /* ignore */ }
+
   const archiveCurrentTasks = () => {
     const merged = [];
     const seen = new Set();
@@ -273,6 +346,7 @@ export function initHermesBoxChat({
 
   const startNewTask = () => {
     closeAllMenus();
+    try { director.stop(); } catch { /* ignore */ }
     archiveCurrentTasks();
     history.length = 0;
     persist();
@@ -395,7 +469,7 @@ export function initHermesBoxChat({
     }
     documentRef.querySelectorAll?.('.hermes-box-mark')?.forEach((el) => el.remove());
   } catch { /* ignore */ }
-  const taskLogo = createHermesTaskLogoController({
+  const taskLogo = createCloudyHomeLogoController({
     documentRef,
     windowRef,
     fetchImpl,
@@ -538,7 +612,12 @@ export function initHermesBoxChat({
 
   async function ask(rawText, { source = 'composer', author = '' } = {}) {
     const prompt = stripAiTag(rawText);
-    if (!prompt || busy) return null;
+    if (!prompt) return null;
+    // Auto-pilot / slash must never soft-fail because a prior turn left busy=true.
+    if (busy && (parseAutoPilotIntent(prompt) || prompt.trim().startsWith('/'))) {
+      try { setBusy(false); } catch { busy = false; }
+    }
+    if (busy) return null;
     const attachmentContext = buildAttachmentContext();
     const bubbleText = attachmentContext
       ? `${prompt}\n\n(attached: ${pendingAttachments.map((a) => a.name).join(', ')})`
@@ -548,11 +627,11 @@ export function initHermesBoxChat({
     setBusy(true);
     // Slash commands hit the shared GEV runner first (humans + Hermes).
     const isSlash = prompt.trim().startsWith('/');
-    const actionPromise = maybeRunGlobeAction(prompt, windowRef, boundRunner);
-    if (isSlash) {
+    const actionPromise = maybeRunGlobeAction(prompt, windowRef, boundRunner, { director });
+    if (isSlash || parseAutoPilotIntent(prompt)) {
       try {
         const actionResult = await actionPromise;
-        if (actionResult?.source === 'slash') {
+        if (actionResult?.source === 'slash' || actionResult?.autoPilot) {
           if (actionResult.ok === false) {
             const err = text(actionResult.error || actionResult.reason || 'Command failed', 200);
             appendBubble('assistant', err, { source: 'slash-error' });
@@ -566,7 +645,9 @@ export function initHermesBoxChat({
               || (actionResult.action === 'help' ? 'Help' : 'Done.'),
             800,
           ) || 'Done.';
-          appendBubble('assistant', reply, { source: 'slash' });
+          // Always show the slash / auto-pilot reply in Cloudy chat.
+          // Director also posts beat-by-beat lines via say(); start/stop must never be silent.
+          appendBubble('assistant', reply, { source: actionResult.autoPilot ? 'auto-pilot' : 'slash' });
           clearAttachments();
           taskLogo.replying();
           if (!speakReply(reply)) taskLogo.success();
@@ -1412,7 +1493,7 @@ export function initHermesBoxChat({
         }
       } catch { /* fall through to runner */ }
 
-      const viaSlash = await maybeRunGlobeAction(prompt, windowRef, boundRunner);
+      const viaSlash = await maybeRunGlobeAction(prompt, windowRef, boundRunner, { director });
       if (viaSlash) return viaSlash;
       return { ok: false, error: 'Globe navigator not ready yet — retry in a second' };
     };
@@ -1468,6 +1549,20 @@ export function initHermesBoxChat({
         if (placeInput) delete placeInput.dataset.activeSkill;
       }
     };
+
+    // Re-selecting the already-selected /auto-pilot does not fire `change`.
+    select.addEventListener('mousedown', () => {
+      try { select.dataset.prevValue = String(select.value || ''); } catch { /* ignore */ }
+    });
+    select.addEventListener('click', () => {
+      const skill = String(select.value || '').trim();
+      const prev = String(select.dataset.prevValue || '');
+      if (!skill || skill !== prev) return;
+      const entry = PUBLIC_COMMAND_REGISTRY[skill];
+      if (entry?.requiresText) return;
+      if (skill === '/cctv' || skill === '/radio' || skill === '/scene' || skill === '/scenes') return;
+      void runImmediateSkill(skill);
+    });
 
     select.addEventListener('change', () => {
       const skill = String(select.value || '').trim();
@@ -1729,7 +1824,124 @@ export function initHermesBoxChat({
   });
 
 
+  const slashMenu = documentRef.getElementById('hermes-box-slash-menu') || documentRef.createElement('div');
+  if (!slashMenu.id) slashMenu.id = 'hermes-box-slash-menu';
+  slashMenu.className = 'hermes-box-slash-menu';
+  slashMenu.hidden = true;
+  slashMenu.setAttribute('role', 'listbox');
+  slashMenu.setAttribute('aria-label', 'Cloudy slash commands');
+  const composer = documentRef.getElementById('hermes-box-composer');
+  if (slashMenu.parentElement !== composer && composer && typeof composer.insertBefore === 'function') {
+    composer.insertBefore(slashMenu, composer.firstChild);
+  } else if (!slashMenu.parentElement && chat && typeof chat.append === 'function') {
+    chat.append(slashMenu);
+  }
+  let slashIndex = 0;
+  let slashRows = [];
+
+  const hideSlashMenu = () => {
+    slashMenu.hidden = true;
+    slashRows = [];
+    slashIndex = 0;
+    slashMenu.replaceChildren();
+  };
+
+  const renderSlashMenu = (query) => {
+    slashRows = cloudySlashMenuItems(undefined, query);
+    slashMenu.replaceChildren();
+    if (!slashRows.length) {
+      hideSlashMenu();
+      return;
+    }
+    slashIndex = 0;
+    slashMenu.hidden = false;
+    let lastGroup = '';
+    slashRows.forEach((row, index) => {
+      if (row.group !== lastGroup) {
+        lastGroup = row.group;
+        const head = documentRef.createElement('div');
+        head.className = 'hermes-box-slash-group';
+        head.textContent = row.groupLabel;
+        slashMenu.append(head);
+      }
+      const btn = documentRef.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hermes-box-slash-item';
+      btn.setAttribute('role', 'option');
+      btn.dataset.index = String(index);
+      if (row.default) btn.dataset.default = 'true';
+      const cmd = documentRef.createElement('span');
+      cmd.className = 'hermes-box-slash-cmd';
+      cmd.textContent = row.command;
+      const desc = documentRef.createElement('span');
+      desc.className = 'hermes-box-slash-desc';
+      desc.textContent = row.description || '';
+      btn.append(cmd, desc);
+      btn.addEventListener('mousedown', (event) => {
+        event.preventDefault();
+        pickSlashRow(row);
+      });
+      slashMenu.append(btn);
+    });
+    highlightSlashRow();
+  };
+
+  const highlightSlashRow = () => {
+    slashMenu.querySelectorAll('.hermes-box-slash-item').forEach((el) => {
+      const on = Number(el.dataset.index) === slashIndex;
+      el.classList.toggle('is-active', on);
+      if (on) el.setAttribute('aria-selected', 'true');
+      else el.removeAttribute('aria-selected');
+    });
+  };
+
+  const pickSlashRow = (row) => {
+    hideSlashMenu();
+    if (!row?.command) return;
+    if (row.command === '/auto-pilot' || row.command === '/street-level' || row.command === '/help'
+        || row.command.startsWith('/style-') || row.command === '/default-view'
+        || row.command === '/gods-eye-view' || row.command.startsWith('/live-')
+        || row.command === '/space-missions' || row.command === '/environmental'
+        || row.command === '/explore-manually') {
+      input.value = row.command;
+      sendFromComposer();
+      return;
+    }
+    input.value = `${row.command} `;
+    autosize();
+    try { input.focus(); } catch { /* ignore */ }
+  };
+
   input.addEventListener('keydown', (event) => {
+    if (!slashMenu.hidden && slashRows.length) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        slashIndex = (slashIndex + 1) % slashRows.length;
+        highlightSlashRow();
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        slashIndex = (slashIndex - 1 + slashRows.length) % slashRows.length;
+        highlightSlashRow();
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        hideSlashMenu();
+        return;
+      }
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        pickSlashRow(slashRows[slashIndex]);
+        return;
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        pickSlashRow(slashRows[slashIndex]);
+        return;
+      }
+    }
     if (event.key !== 'Enter') return;
     if (event.shiftKey) return;
     event.preventDefault();
@@ -1800,7 +2012,12 @@ export function initHermesBoxChat({
     });
   }
 
-  input.addEventListener('input', autosize);
+  input.addEventListener('input', () => {
+    autosize();
+    const value = String(input.value || '');
+    if (value.startsWith('/')) renderSlashMenu(value);
+    else hideSlashMenu();
+  });
 
   chat.querySelectorAll?.('[data-hermes-starter]')?.forEach((button) => {
     button.addEventListener('click', () => {
@@ -1818,8 +2035,10 @@ export function initHermesBoxChat({
     ask,
     isBusy: () => busy,
     conversationId,
+    director,
     setRunner(r) {
       boundRunner = r;
+      director.configure({ runner: r });
     },
     clear() {
       startNewTask();
