@@ -1,4 +1,4 @@
-import { resolvePublicSlashTool, PUBLIC_HELP_REPLY } from './youtubePublicCommandPolicy.js';
+import { resolvePublicSlashTool, PUBLIC_HELP_REPLY, PUBLIC_COMMAND_REGISTRY } from './youtubePublicCommandPolicy.js';
 /**
  * Hermes east-rail conversation box — Grok-Bot-style UX.
  * Sticky thread + composer, multi-turn session, parallel globe actions.
@@ -666,7 +666,19 @@ export function initHermesBoxChat({
     } catch { /* ignore */ }
   };
 
+  // Set by wireComposerSkills so the gold send arrow can confirm a prefilled place.
+  let commitSkillsPlace = null;
+
   const sendFromComposer = () => {
+    const placeEl = documentRef.getElementById('hermes-box-skills-place');
+    if (
+      placeEl
+      && !placeEl.hidden
+      && typeof commitSkillsPlace === 'function'
+    ) {
+      void commitSkillsPlace();
+      return;
+    }
     const value = text(input.value, 1500);
     if (!value || busy) return;
     input.value = '';
@@ -1242,45 +1254,184 @@ export function initHermesBoxChat({
     if (!select || select.dataset.wired === '1') return;
     select.dataset.wired = '1';
 
+    const GROUP_ORDER = [
+      'Help',
+      'Navigate',
+      'Operate',
+      'Analyze',
+      'Styles',
+      'Views',
+      'Media',
+      'Other',
+    ];
+    const modeGroup = (mode) => {
+      const m = String(mode || '');
+      if (m === 'help') return 'Help';
+      if (m === 'navigate' || m === 'z') return 'Navigate';
+      if (m === 'execute' || m === 'x') return 'Operate';
+      if (m === 'analyze' || m === 'y') return 'Analyze';
+      if (m === 'visual-style') return 'Styles';
+      if (
+        m === 'whole-globe'
+        || m === 'default-view'
+        || m === 'live-contacts'
+        || m === 'space-missions'
+        || m === 'environmental'
+        || m === 'explore-manually'
+      ) return 'Views';
+      if (m === 'youtube-channel') return 'Media';
+      return 'Other';
+    };
+    const PLACE_DEFAULTS = {
+      '/search-location': 'New York, NY',
+      '/street-level': 'New York, NY',
+      '/fly': 'New York, NY',
+      '/location': 'New York, NY',
+      '/layer': 'traffic on',
+      '/layers': 'traffic on',
+      '/youtube-channel': 'https://www.youtube.com/watch?v=',
+      '/cctv': 'next',
+      '/radio': 'next',
+      '/scene': 'next',
+      '/scenes': 'next',
+      '/x': '',
+      '/y': '',
+      '/z': '',
+    };
+    const PLACE_HINTS = {
+      '/search-location': 'New York, NY',
+      '/street-level': 'New York, NY',
+      '/fly': 'City or address',
+      '/location': 'City or address',
+      '/layer': 'traffic on|off',
+      '/layers': 'cctv on|off',
+      '/youtube-channel': 'YouTube URL',
+      '/cctv': 'on|off|next|prev|nearest',
+      '/radio': 'on|off|next|previous|status',
+      '/scene': 'list|play|stop|next|status',
+      '/scenes': 'list|play|stop|next|status',
+      '/x': 'operate command',
+      '/y': 'analyze question',
+      '/z': 'camera / navigate ask',
+    };
+
+    const defaultPlaceForSkill = (skill) => (
+      Object.prototype.hasOwnProperty.call(PLACE_DEFAULTS, skill)
+        ? PLACE_DEFAULTS[skill]
+        : 'New York, NY'
+    );
+
+    const populateSkillsSelect = () => {
+      const keep = documentRef.createElement('option');
+      keep.value = '';
+      keep.textContent = '/skills';
+      select.replaceChildren(keep);
+
+      const buckets = new Map();
+      for (const name of GROUP_ORDER) buckets.set(name, []);
+
+      const entries = Object.values(PUBLIC_COMMAND_REGISTRY || {})
+        .filter((e) => e && e.enabled !== false && e.command)
+        .slice()
+        .sort((a, b) => String(a.command).localeCompare(String(b.command)));
+
+      for (const entry of entries) {
+        const group = modeGroup(entry.mode);
+        if (!buckets.has(group)) buckets.set(group, []);
+        buckets.get(group).push(entry);
+      }
+
+      for (const groupName of GROUP_ORDER) {
+        const list = buckets.get(groupName) || [];
+        if (!list.length) continue;
+        const og = documentRef.createElement('optgroup');
+        og.label = groupName;
+        for (const entry of list) {
+          const opt = documentRef.createElement('option');
+          opt.value = entry.command;
+          opt.textContent = entry.command;
+          opt.title = entry.description || entry.command;
+          opt.dataset.requiresText = entry.requiresText ? '1' : '0';
+          opt.dataset.mode = entry.mode || '';
+          og.append(opt);
+        }
+        select.append(og);
+      }
+    };
+    populateSkillsSelect();
+
     const hidePlace = () => {
       if (!placeInput) return;
       placeInput.hidden = true;
       placeInput.value = '';
     };
 
-    const showPlace = () => {
+    const showPlace = (skill) => {
       if (!placeInput) return;
       placeInput.hidden = false;
-      if (!placeInput.value.trim()) placeInput.placeholder = 'New York, NY';
+      const def = defaultPlaceForSkill(skill);
+      const hint = PLACE_HINTS[skill] || def || 'arguments';
+      placeInput.placeholder = hint;
+      placeInput.value = def;
       try { placeInput.focus(); placeInput.select?.(); } catch { /* ignore */ }
     };
 
+    const runSlashSkill = async (skill, argsText = '') => {
+      const cmd = String(skill || '').trim();
+      if (!cmd) return { ok: false, error: 'No skill' };
+      const body = String(argsText || '').trim();
+      const prompt = body ? `${cmd} ${body}` : cmd;
+      const viaSlash = await maybeRunGlobeAction(prompt, windowRef, boundRunner);
+      if (viaSlash) return viaSlash;
+      return { ok: false, error: 'Globe navigator not ready yet — retry in a second' };
+    };
+
     const commitPlace = async () => {
-      const query = String(placeInput?.value || '').trim();
       const skill = String(placeInput?.dataset?.activeSkill || select.value || '').trim();
-      if (!query) {
+      if (!skill) {
         hidePlace();
         select.value = '';
         if (placeInput) delete placeInput.dataset.activeSkill;
         return;
       }
+      const def = defaultPlaceForSkill(skill);
+      let query = String(placeInput?.value || '').trim();
+      if (!query) query = def;
       try {
-        const isStreet = skill === '/street-level';
-        const result = isStreet
-          ? await runStreetLevelSkill(query)
-          : await runSearchLocationSkill(query);
+        const result = await runSlashSkill(skill, query);
         if (result?.ok === false || result?.cancelled) {
-          appendBubble('assistant', text(result.error || result.label || 'Could not fly there', 200), { source: 'skills-error' });
-        } else {
-          const label = result?.label || query;
           appendBubble(
             'assistant',
-            text(isStreet ? `Street-level at ${label}` : `Flying to ${label}`, 200),
-            { source: 'skills' },
+            text(result.error || result.label || result.reason || 'Could not run skill', 240),
+            { source: 'skills-error' },
           );
+        } else {
+          const reply = result?.reply || result?.label || `${skill}${query ? ` ${query}` : ''}`;
+          appendBubble('assistant', text(reply, 240), { source: 'skills' });
         }
       } finally {
-        // Always collapse place UI so the paperclip/mic/send row is not pushed off-screen.
+        hidePlace();
+        select.value = '';
+        if (placeInput) delete placeInput.dataset.activeSkill;
+      }
+    };
+
+    commitSkillsPlace = commitPlace;
+
+    const runImmediateSkill = async (skill) => {
+      try {
+        const result = await runSlashSkill(skill, '');
+        if (result?.ok === false || result?.cancelled) {
+          appendBubble(
+            'assistant',
+            text(result.error || result.label || result.reason || 'Could not run skill', 240),
+            { source: 'skills-error' },
+          );
+        } else {
+          const reply = result?.reply || result?.label || skill;
+          appendBubble('assistant', text(String(reply).slice(0, 400) || skill, 400), { source: 'skills' });
+        }
+      } finally {
         hidePlace();
         select.value = '';
         if (placeInput) delete placeInput.dataset.activeSkill;
@@ -1294,20 +1445,24 @@ export function initHermesBoxChat({
         if (placeInput) delete placeInput.dataset.activeSkill;
         return;
       }
-      if (skill === '/search-location' || skill === '/street-level') {
-        // In-card place field — never window.prompt / browser dialogs.
-        if (placeInput) placeInput.dataset.activeSkill = skill;
-        if (placeInput) {
-          placeInput.placeholder = skill === '/street-level'
-            ? '350 5th Ave, New York'
-            : 'New York, NY';
-        }
-        showPlace();
+      const entry = PUBLIC_COMMAND_REGISTRY[skill];
+      const needsText = Boolean(entry?.requiresText);
+      // Location / operate verbs that take optional args also get the field
+      // when we have a useful default (cctv/radio/scene).
+      const wantsField = needsText
+        || skill === '/cctv'
+        || skill === '/radio'
+        || skill === '/scene'
+        || skill === '/scenes';
+
+      if (placeInput) placeInput.dataset.activeSkill = skill;
+
+      if (wantsField) {
+        showPlace(skill);
         return;
       }
-      hidePlace();
-      select.value = '';
-      if (placeInput) delete placeInput.dataset.activeSkill;
+
+      void runImmediateSkill(skill);
     });
 
     placeInput?.addEventListener('keydown', (event) => {
@@ -1319,9 +1474,11 @@ export function initHermesBoxChat({
         event.preventDefault();
         hidePlace();
         select.value = '';
+        if (placeInput) delete placeInput.dataset.activeSkill;
       }
     });
   };
+
 
   const wireComposerBar = () => {
     const attachBtn = documentRef.getElementById('hermes-box-attach');

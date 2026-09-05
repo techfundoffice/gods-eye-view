@@ -1,0 +1,16 @@
+have a set of 132 mascot SVGs in /cloud-expressions/ (attached zip: cloud-expressions-v19). They're the face of Cloud Computer AI — a cloud character whose expression changes based on what the app is doing. Integrate them as a live status avatar:
+
+Load & preload: Every file is named NNN-id.svg (e.g. 001-happy.svg, 039-loading.svg, 097-tracking.svg). All 132 share identical geometry — same cloud outline, same label position, same icon zone — so they can be hot-swapped in one <img> or inline <svg> slot with zero layout shift. Preload them into a map keyed by id (happy, loading, error, …).
+
+Write an expressionEngine.js that picks the expression from input/output state:
+
+While receiving user input: listening; typing pauses → waiting; long input → reading
+While processing: thinking → after 2s loading → after 10s longtask
+By task type (match keywords/intents): image gen → image, video → video, code → coding, search → search, email → email, translation → translate, maps → maps, schedule → schedule, phone/video call → phonecall/videocall, music/radio → music/radio, downloads/uploads → download/upload
+By output result: success → success then happy; error → error then oops; blocked/permission → lock; offline → offline
+By content sentiment: good news → celebrating, bad news → sad, warnings → hazard, surprises → shocked or mindblown
+Domain modes: weather queries → forecast, heavyrain, hurricane, tornado, tracking, thunderstorm, hail, heatwave, flood, blizzard, gusty, rainbowafter; sports queries → soccer, basketball, football, baseball, tennis, golf, hockey, boxing, racing, swimming, cycling, trophy; geo/tactical layers → flights, military, earthquake, traffic, vessel, cable, fire, airquality, park, evcharger, datacenter, satellite, cctv, globe, target
+Idle personality loop: when idle >30s, cycle happy → halfblink → blink → happy every few seconds; after 5 min idle → drowsy → sleeping; on user return → greeting; session end → goodbye; media states → volup/voldown/mute; stream breaks → commercial/berightback
+API: expose setExpression(id), setState(state, meta) (state machine picks the id), and a 150ms crossfade between swaps. Fall back to happy for any unknown id.
+
+Write it framework-agnostic (vanilla JS module) with a small demo page showing the avatar reacting to a fake request lifecycle: input → thinking → task-type → result.
