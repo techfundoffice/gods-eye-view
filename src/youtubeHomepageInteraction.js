@@ -1,4 +1,5 @@
 import { PUBLIC_HELP_REPLY } from './youtubePublicCommandPolicy.js';
+import { parseAutoPilotIntent } from './autoPilotDirector.js';
 import { contextualFollowUps, formatUtcTime, FOLLOW_UP_WINDOW_MS } from './voice/nextchat.js';
 
 /** Browser wait for local /feed memory. Not the YouTube InnerTube interval. */
@@ -763,6 +764,27 @@ export function createYoutubeHomepageInteraction({
       const commentId = safeText(command.commentId, 160);
       const commandVideoId = safeText(command.videoId, 80);
       const commandGeneration = Math.max(0, Number(command.generation) || generation);
+      if ((slash === '/auto-pilot' || slash === '/autopilot') && state === 'succeeded') {
+        const intent = parseAutoPilotIntent(command.comment || slash) || 'start';
+        try {
+          const director = globalThis.__gevAutoPilot;
+          if (intent === 'stop') director?.stop?.();
+          else director?.start?.();
+        } catch { /* ignore */ }
+        const answer = safeText(
+          command.answer,
+          240,
+        ) || (intent === 'stop' ? 'Auto-pilot off' : 'Auto-pilot on. Drop a city — or I will pick the next one.');
+        notifyAgentReply({
+          commentId,
+          videoId: commandVideoId,
+          generation: commandGeneration,
+          replyState: 'replied',
+          replyText: answer,
+          actionState: 'succeeded',
+        });
+        continue;
+      }
       if (slash === '/help' && state === 'succeeded') {
         const answer = safeText(command.answer, 1000) || PUBLIC_HELP_REPLY;
         if (typeof nextchat?.typeActionReply === 'function') {

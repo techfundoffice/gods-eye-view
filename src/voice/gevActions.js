@@ -787,6 +787,7 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
 
     if (name === 'fly_to_location') {
       return flyToRequestedLocation(viewer, args, {
+        styleManager,
         runImmediate: typeof styleManager?.runImmediateLocationNavigation === 'function'
           ? (navigate) => styleManager.runImmediateLocationNavigation(navigate)
           : null,
@@ -2245,6 +2246,7 @@ async function flyToRequestedLocation(viewer, args, {
   runImmediate = null,
   beginDeferred = null,
   reassertDeferred = null,
+  styleManager = null,
 } = {}) {
   const requestedRangeM = Number(args.rangeM);
   const rangeM = Number.isFinite(requestedRangeM)
@@ -2379,7 +2381,18 @@ async function flyToRequestedLocation(viewer, args, {
       label: destination?.label || query,
       navigationMode: destination?.navigationMode || null,
       rangeM: destination?.rangeM || rangeM || null,
+      latitude: destination?.latitude,
+      longitude: destination?.longitude,
     };
+    if (args.viewMode === 'close' && response.ok) {
+      try {
+        styleManager?.showLocationStreetView?.({
+          latitude: response.latitude,
+          longitude: response.longitude,
+          label: response.label,
+        });
+      } catch { /* ignore */ }
+    }
     return afterArrival(response, response.label);
   }
 

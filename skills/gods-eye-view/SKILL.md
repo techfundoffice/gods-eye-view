@@ -74,7 +74,9 @@ Presets / other
 
 ## Slash commands
 
-- `/help` — reply exactly: `I can help you if you type /live-contacts , /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /youtube-channel <url>` (no tool).
+- `/help` — reply exactly: `I can help you if you type /live-contacts , /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /youtube-channel <url>` (no tool). The live `/help` string in `PUBLIC_HELP_REPLY` also lists `/auto-pilot` and `/street-level`.
+- `/auto-pilot` / `/auto-pilot off` — Hermes Auto-Pilot director (client scheduler). No GEV tool. Natural language: "run on autopilot", "start autopilot", "stop autopilot".
+- `/street-level` [place] — `fly_to_location` with `viewMode: "close"` plus the existing Street View thumb.
 - `/live-contacts` `/space-missions` `/environmental` `/explore-manually` — `run_view_preset` with that token.
 - `/gods-eye-view` — `zoom_to_globe`.
 - `/default-view` — `apply_default_view`.

@@ -141,6 +141,11 @@ const SCHEMAS = {
   }, { required: ['action'] }),
 };
 
+/** True when `/auto-pilot off` (or stop/end/disable) is the request body. */
+export function isAutoPilotStopRequest(value) {
+  return /^(off|stop|end|disable|cancel|quit)(?:\s+auto[-\s]?pilot)?\s*$/i.test(String(value || '').trim());
+}
+
 function deepFreeze(value) {
   if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
   Object.freeze(value);
@@ -163,7 +168,16 @@ const Y_TOOLS = ['get_current_view_state', 'get_entity_context', 'analyst_query'
 const Z_TOOLS = ['fly_to_location', 'select_nearest_aircraft', 'adjust_camera_zoom', 'zoom_to_globe', 'move_camera', 'frame_overhead', 'fly_route', 'stop_tracking'];
 
 /** Exact GEV ACTIONS reply for `/help`. The space before the first comma is intentional. */
-export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /fly <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
+export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /auto-pilot, /street-level, /fly <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
+
+/** Hermes start line for `/auto-pilot` (director loop, not orbit-only). */
+export const AUTO_PILOT_ON_REPLY = 'Auto-pilot on. Drop a city — or I will pick the next one.';
+
+/** Hermes stop line for `/auto-pilot off`. */
+export const AUTO_PILOT_OFF_REPLY = 'Auto-pilot off';
+
+/** Close-fly default when `/street-level` has no place. */
+export const DEFAULT_STREET_LEVEL_QUERY = 'Times Square, New York';
 
 /** Slash command → first-run Mission Control choice. `/explore-manually` is required. */
 export const PUBLIC_VIEW_PRESETS = deepFreeze({
@@ -175,6 +189,9 @@ export const PUBLIC_VIEW_PRESETS = deepFreeze({
 
 export const PUBLIC_COMMAND_REGISTRY = deepFreeze({
   '/help': { command: '/help', mode: 'help', description: 'List view commands', requiresText: false, enabled: true, tools: [] },
+  '/auto-pilot': { command: '/auto-pilot', mode: 'auto-pilot', description: 'Hermes flies the Earth (director loop)', requiresText: false, enabled: true, tools: [] },
+  '/autopilot': { command: '/autopilot', mode: 'auto-pilot', description: 'Alias for /auto-pilot', requiresText: false, enabled: true, tools: [] },
+  '/street-level': { command: '/street-level', mode: 'street-level', description: 'Close fly + Street View thumb', requiresText: false, enabled: true, tools: ['fly_to_location'] },
   '/live-contacts': { command: '/live-contacts', mode: 'live-contacts', description: 'Live contacts', requiresText: false, enabled: true, tools: ['run_view_preset'] },
   '/space-missions': { command: '/space-missions', mode: 'space-missions', description: 'Space missions', requiresText: false, enabled: true, tools: ['run_view_preset'] },
   '/environmental': { command: '/environmental', mode: 'environmental', description: 'Environmental view', requiresText: false, enabled: true, tools: ['run_view_preset'] },
@@ -323,6 +340,28 @@ export function resolvePublicSlashTool(value) {
 
   if (command === '/help') {
     return { ok: true, command, mode, tool: null, reply: PUBLIC_HELP_REPLY };
+  }
+  if (command === '/auto-pilot' || command === '/autopilot') {
+    const stop = isAutoPilotStopRequest(request);
+    return {
+      ok: true,
+      command: '/auto-pilot',
+      mode: 'auto-pilot',
+      tool: null,
+      autoPilot: stop ? 'stop' : 'start',
+      reply: stop ? AUTO_PILOT_OFF_REPLY : AUTO_PILOT_ON_REPLY,
+    };
+  }
+  if (command === '/street-level') {
+    const query = request.replace(/[.?!]+$/, '').trim() || DEFAULT_STREET_LEVEL_QUERY;
+    return {
+      ok: true,
+      command,
+      mode,
+      tool: { name: 'fly_to_location', arguments: { query, viewMode: 'close' } },
+      reply: `Street-level · ${query}`,
+      streetView: true,
+    };
   }
 
   const style = styleIdForPublicCommand(command);
