@@ -1,17 +1,13 @@
 /**
  * Home-page YouTube player: the small embed under the title bar.
  *
- * Autoplays the ADMIN-configured default with sound, offers small / medium /
+ * Autoplays the ADMIN-configured default muted, offers small / medium /
  * fullscreen, and shows the shared now-playing + queue that viewer
  * recommendations feed.
  *
- * Getting audio requires a two-step start. Every browser refuses to autoplay a
- * video with sound, so the embed starts muted -- that is the only way playback
- * begins at all -- and the player is then unmuted through the IFrame API as
- * soon as it reports ready. Where the browser still withholds audio (an
- * ordinary visitor with no autoplay permission for the site) the first click or
- * keypress anywhere on the page unmutes it. A capture browser launched with
- * `--autoplay-policy=no-user-gesture-required` gets sound immediately.
+ * Every browser refuses to autoplay a video with sound, so embeds start muted.
+ * All shipped player instances remain muted by default; viewers can opt into
+ * audio with YouTube's own controls.
  *
  * Nothing here decides whether a recommendation is allowed. The player only
  * renders what the server already moderated; the gate lives in
@@ -197,15 +193,14 @@ const childId = (rootId, part) => `${rootId}-${part}`;
  * @param {Document} [doc]
  * @param {object} [options]
  * @param {string} [options.rootId] Which player to mount.
- * @param {boolean} [options.muted] Leave this player silent (a second copy of
- *   the same stream would otherwise echo).
+ * @param {boolean} [options.muted] Leave this player silent. Defaults to true.
  * @param {boolean} [options.primary] Whether the GEV tool targets this one.
  * @returns {{ stop: () => void }|null} null when the markup is absent
  */
 export function initHomeVideo(doc = globalThis.document, options = {}) {
   const {
     rootId = PRIMARY_ROOT_ID,
-    muted = false,
+    muted = true,
     primary = rootId === PRIMARY_ROOT_ID,
   } = options;
 

@@ -3389,8 +3389,10 @@ export class StyleManager {
       // <select> dropdown (e.g. HUD layout) is focused and its native
       // type-ahead is in use, or while typing in a text field (M9).
       const isFormControl = e.target?.matches?.('select, input, textarea')
-        || e.target === this._locationSearch;
+        || e.target === this._locationSearch
       if (isFormControl && e.key !== 'Escape') return;
+      // Never steal clipboard / browser chords (Ctrl/Cmd+V paste into Cloudy).
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const keyMap = {
         '1': 'normal', '2': 'retro', '3': 'surveillance',
@@ -9453,6 +9455,7 @@ export class StyleManager {
         await this._submitTypedLocationSearch(query);
       }
     });
+
   }
 
   /**

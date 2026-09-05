@@ -60,15 +60,12 @@ test('size persistence fails open when storage is unavailable', () => {
   assert.equal(readSize(null), DEFAULT_SIZE);
 });
 
-test('embedUrlFor autoplays from the nocookie origin, muted only to get started', () => {
+test('embedUrlFor autoplays from the nocookie origin muted by default', () => {
   const url = new URL(embedUrlFor({ kind: 'video', id: DEFAULT_VIDEO_ID }));
   assert.equal(url.origin, 'https://www.youtube-nocookie.com');
   assert.equal(url.pathname, `/embed/${DEFAULT_VIDEO_ID}`);
   assert.equal(url.searchParams.get('autoplay'), '1');
-  // The video is meant to play WITH sound. It still has to start muted because
-  // browsers refuse to autoplay audio at all; the module unmutes over the
-  // IFrame API once the player is ready, which is why enablejsapi is required
-  // rather than merely useful.
+  // Every shipped player starts muted so concurrent embeds never compete.
   assert.equal(url.searchParams.get('mute'), '1');
   assert.equal(url.searchParams.get('enablejsapi'), '1');
   assert.equal(url.searchParams.get('rel'), '0');

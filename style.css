@@ -21786,3 +21786,548 @@ body.ui-clean-view .gev-home-video-rail {
   object-fit: contain !important;
 }
 /* === /GEV_HERMES_LOGO_BIGGER_V4 === */
+
+/* === GEV_HERMES_WORKSPACE_DRAWER_V1 === */
+#hermes-agent-card,
+#hermes-box-chat {
+  position: relative !important;
+}
+#hermes-box-workspace-toggle {
+  position: absolute !important;
+  top: 50% !important;
+  right: 0 !important;
+  z-index: 40 !important;
+  transform: translate(45%, -50%) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 1.55rem !important;
+  height: 1.55rem !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 999px !important;
+  background: rgba(12, 14, 20, 0.92) !important;
+  color: rgba(220, 228, 240, 0.88) !important;
+  cursor: pointer !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45) !important;
+}
+#hermes-box-workspace-toggle:hover {
+  color: #ffd24a !important;
+  border-color: rgba(255, 210, 74, 0.45) !important;
+}
+#hermes-box-workspace-toggle[aria-expanded="true"] {
+  color: #00d4ff !important;
+  border-color: rgba(0, 212, 255, 0.45) !important;
+}
+#hermes-box-workspace-toggle[aria-expanded="true"] .hermes-box-workspace-chevron {
+  transform: rotate(180deg) !important;
+}
+#hermes-box-workspace-toggle .hermes-box-workspace-chevron {
+  display: block !important;
+  transition: transform 0.18s ease !important;
+}
+#hermes-box-workspace-scrim {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 35 !important;
+  background: rgba(0, 0, 0, 0.42) !important;
+  border: 0 !important;
+}
+#hermes-box-workspace-drawer {
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 36 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  width: min(100%, 17.5rem) !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: #0e0e16 !important;
+  color: rgba(230, 236, 245, 0.92) !important;
+  box-shadow: -10px 0 28px rgba(0, 0, 0, 0.45) !important;
+  overflow: hidden !important;
+}
+#hermes-box-workspace-drawer[hidden],
+#hermes-box-workspace-scrim[hidden] {
+  display: none !important;
+}
+.hermes-box-workspace-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0.35rem !important;
+  flex: 0 0 auto !important;
+  padding: 0.55rem 0.55rem 0.4rem !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+.hermes-box-workspace-title {
+  font-size: 0.68rem !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.08em !important;
+  color: rgba(190, 198, 210, 0.9) !important;
+}
+.hermes-box-workspace-tools {
+  display: inline-flex !important;
+  gap: 0.15rem !important;
+}
+.hermes-box-workspace-tool {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 1.55rem !important;
+  height: 1.55rem !important;
+  border: 0 !important;
+  border-radius: 0.35rem !important;
+  background: transparent !important;
+  color: rgba(200, 208, 220, 0.85) !important;
+  cursor: pointer !important;
+}
+.hermes-box-workspace-tool:hover {
+  color: #ffd24a !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+.hermes-box-workspace-tool .material-symbols-outlined {
+  font-size: 1rem !important;
+  line-height: 1 !important;
+}
+.hermes-box-workspace-tabs {
+  display: flex !important;
+  gap: 0.15rem !important;
+  flex: 0 0 auto !important;
+  padding: 0.35rem 0.45rem 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+.hermes-box-workspace-tab {
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding: 0.35rem 0.55rem 0.45rem !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  background: transparent !important;
+  color: rgba(160, 170, 185, 0.85) !important;
+  font-size: 0.78rem !important;
+  cursor: pointer !important;
+}
+.hermes-box-workspace-tab.is-active,
+.hermes-box-workspace-tab[aria-selected="true"] {
+  color: rgba(235, 240, 248, 0.95) !important;
+  border-bottom-color: #ffd24a !important;
+}
+.hermes-box-workspace-count {
+  margin-left: 0.2rem !important;
+  color: rgba(160, 170, 185, 0.9) !important;
+}
+.hermes-box-workspace-pane {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+  padding: 0.35rem 0.35rem 0.6rem !important;
+}
+.hermes-box-workspace-empty {
+  margin: 1.25rem 0.5rem !important;
+  text-align: center !important;
+  color: rgba(150, 160, 175, 0.85) !important;
+  font-size: 0.8rem !important;
+}
+#hermes-box-chat .hermes-box-spaces-panel--in-drawer {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  width: 100% !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+#hermes-box-chat .hermes-box-spaces-panel--in-drawer .hermes-box-spaces-head {
+  padding: 0.35rem 0.35rem 0.5rem !important;
+}
+/* === /GEV_HERMES_WORKSPACE_DRAWER_V1 === */
+
+/* === GEV_HERMES_WORKSPACE_DRAWER_V1b === */
+#hermes-agent-card.youtube-hermes-card,
+#admin-stamp-stack #hermes-agent-card {
+  overflow: visible !important;
+}
+#hermes-box-chat {
+  overflow: hidden !important; /* drawer stays inside chat column */
+}
+#hermes-box-workspace-toggle {
+  right: 0.15rem !important;
+  transform: translate(0, -50%) !important; /* keep inside card so rail clip does not hide it */
+}
+#hermes-box-workspace-toggle[aria-expanded="true"] {
+  transform: translate(0, -50%) !important;
+}
+/* === /GEV_HERMES_WORKSPACE_DRAWER_V1b === */
+
+/* === GEV_HIDE_HERMES_DIAGNOSTICS_STRIP_V1 === */
+#hermes-agent-card .hermes-box-diagnostics,
+#youtube-comments-panel .hermes-box-diagnostics,
+details.hermes-box-diagnostics {
+  display: none !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+}
+/* === /GEV_HIDE_HERMES_DIAGNOSTICS_STRIP_V1 === */
+
+/* === GEV_HERMES_COMPOSER_VISIBLE_EMPTY_V1 === */
+/* Idle Cloudy: big logo + 18rem thread min was clipping Message Cloudy. */
+#admin-stamp-stack #youtube-comments-panel #hermes-box-chat[data-empty="true"] #hermes-box-thread,
+#hermes-box-chat.hermes-box-chat--grok[data-empty="true"] #hermes-box-thread,
+#hermes-box-chat[data-empty="true"] #hermes-box-thread[hidden],
+#hermes-box-chat.hermes-box-chat--grok[data-empty="true"] #hermes-box-thread[hidden] {
+  display: none !important;
+  flex: 0 0 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border: 0 !important;
+}
+
+/* Cap idle logo so starters + composer fit inside east-hermes-max */
+#admin-stamp-stack #youtube-comments-panel #hermes-box-chat[data-empty="true"] #hermes-box-logo-slot .youtube-chat-brand-logo,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-chat[data-empty="true"] #hermes-box-logo-slot .hermes-box-brand-logo,
+#hermes-box-chat[data-empty="true"] #hermes-box-logo-slot .youtube-chat-brand-logo,
+#hermes-box-chat[data-empty="true"] #hermes-box-logo-slot .hermes-box-brand-logo,
+#hermes-box-chat[data-empty="true"] > #hermes-box-logo-slot img {
+  max-height: 5.5rem !important;
+  width: min(88%, 13rem) !important;
+  max-width: 13rem !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-box-chat[data-empty="true"] #hermes-box-empty,
+#hermes-box-chat.hermes-box-chat--grok[data-empty="true"] #hermes-box-empty {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-box-chat[data-empty="true"] #hermes-box-composer,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-chat[data-empty="true"] #hermes-box-composer.hermes-box-composer--native,
+#hermes-box-chat[data-empty="true"] #hermes-box-composer,
+#hermes-box-chat.hermes-box-chat--grok[data-empty="true"] #hermes-box-composer,
+#hermes-box-chat.hermes-box-chat--grok[data-empty="true"] #hermes-box-composer.hermes-box-composer--native {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  order: 99 !important;
+  position: relative !important;
+  margin-top: auto !important;
+  margin-bottom: 0.25rem !important;
+  min-height: 3.25rem !important;
+  z-index: 5 !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-box-chat[data-empty="true"] #hermes-box-attach-chips {
+  flex: 0 0 auto !important;
+  order: 98 !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card #hermes-box-chat,
+#hermes-box-chat {
+  overflow-x: hidden !important;
+  overflow-y: hidden !important;
+}
+/* === /GEV_HERMES_COMPOSER_VISIBLE_EMPTY_V1 === */
+
+/* === GEV_HERMES_COMPOSER_SKILLS_V1 === */
+#hermes-box-chat .hermes-box-skills-row,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-composer .hermes-box-skills-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.4rem !important;
+  width: 100% !important;
+  margin: 0.35rem 0 0.3rem !important;
+  padding: 0 0.1rem !important;
+  box-sizing: border-box !important;
+}
+#hermes-box-chat .hermes-box-skills-label {
+  display: none !important;
+  flex: 0 0 auto !important;
+  font-size: 0.72rem !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.03em !important;
+  color: #ffd24a !important;
+}
+#hermes-box-chat .hermes-box-skills-select {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0.28rem 0.45rem !important;
+  border: 1px solid rgba(0, 212, 255, 0.45) !important;
+  border-radius: 0.45rem !important;
+  background: rgba(8, 12, 18, 0.95) !important;
+  color: #00d4ff !important;
+  font-size: 0.78rem !important;
+  font-family: inherit !important;
+  cursor: pointer !important;
+}
+#hermes-box-chat .hermes-box-skills-select:focus {
+  outline: 1px solid rgba(255, 210, 74, 0.55) !important;
+  outline-offset: 1px !important;
+}
+/* === /GEV_HERMES_COMPOSER_SKILLS_V1 === */
+
+/* === GEV_HERMES_COMPOSER_SKILLS_NOPROMPT_V1 === */
+#hermes-box-chat .hermes-box-skills-row {
+  flex-wrap: wrap !important;
+}
+#hermes-box-chat .hermes-box-skills-place {
+  flex: 1 1 100% !important;
+  min-width: 0 !important;
+  margin: 0.2rem 0 0 !important;
+  padding: 0.32rem 0.5rem !important;
+  border: 1px solid rgba(255, 210, 74, 0.4) !important;
+  border-radius: 0.45rem !important;
+  background: rgba(8, 12, 18, 0.95) !important;
+  color: #f2f4f8 !important;
+  font-size: 0.78rem !important;
+  font-family: inherit !important;
+}
+#hermes-box-chat .hermes-box-skills-place[hidden] {
+  display: none !important;
+}
+#hermes-box-chat .hermes-box-skills-place:focus {
+  outline: 1px solid rgba(0, 212, 255, 0.55) !important;
+  outline-offset: 1px !important;
+}
+/* === /GEV_HERMES_COMPOSER_SKILLS_NOPROMPT_V1 === */
+
+/* === GEV_HERMES_COMPOSER_ICONS_VISIBLE_V1 === */
+/* Skills select + place each on their own row; keep paperclip/mic bar unclipped. */
+#hermes-box-chat #hermes-box-composer.hermes-box-composer--native,
+#hermes-box-chat.hermes-box-chat--grok #hermes-box-composer.hermes-box-composer--native,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-composer,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-composer.hermes-box-composer--native {
+  overflow: visible !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  flex-shrink: 0 !important;
+}
+
+#hermes-box-chat .hermes-box-skills-row,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-composer .hermes-box-skills-row {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  gap: 0.35rem !important;
+  width: 100% !important;
+  margin: 0.2rem 0 !important;
+  padding: 0 0.1rem !important;
+  box-sizing: border-box !important;
+}
+
+#hermes-box-chat .hermes-box-skills-select {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+#hermes-box-chat .hermes-box-skills-place {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+#hermes-box-chat .hermes-box-skills-place[hidden] {
+  display: none !important;
+}
+
+#hermes-box-chat .hermes-box-composer-bar,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-composer .hermes-box-composer-bar {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  min-height: 2rem !important;
+  margin-top: 0.15rem !important;
+  overflow: visible !important;
+}
+
+#hermes-box-chat .hermes-box-composer-bar-left,
+#hermes-box-chat .hermes-box-tool,
+#hermes-box-chat #hermes-box-send {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+#hermes-box-chat .hermes-box-tool .material-symbols-outlined {
+  font-family: "Material Symbols Outlined", "Material Symbols Outlined Fallback", sans-serif !important;
+  font-size: 1.15rem !important;
+  line-height: 1 !important;
+  color: inherit !important;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24 !important;
+}
+/* === /GEV_HERMES_COMPOSER_ICONS_VISIBLE_V1 === */
+
+/* === GEV_HERMES_COMPOSER_BAR_UNCLIP_V1 === */
+/* Thread min-height 18rem + skills rows was clipping paperclip/mic/send under the card. */
+#admin-stamp-stack #youtube-comments-panel #hermes-box-thread,
+#hermes-box-chat #hermes-box-thread,
+#hermes-box-chat.hermes-box-chat--grok #hermes-box-thread {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card #hermes-box-chat,
+#hermes-box-chat {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important; /* allow scroll rather than clipping the toolbar */
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-box-composer,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-composer.hermes-box-composer--native,
+#hermes-box-chat #hermes-box-composer,
+#hermes-box-chat #hermes-box-composer.hermes-box-composer--native {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 20 !important;
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+  margin-top: auto !important;
+  padding-bottom: 0.55rem !important;
+  background: rgba(12, 16, 22, 0.98) !important;
+}
+
+#hermes-box-chat .hermes-box-skills-row {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.35rem !important;
+  width: 100% !important;
+}
+
+#hermes-box-chat .hermes-box-skills-select,
+#hermes-box-chat .hermes-box-skills-place {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+#hermes-box-chat .hermes-box-skills-place[hidden] {
+  display: none !important;
+}
+
+#hermes-box-chat .hermes-box-composer-bar {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  flex-shrink: 0 !important;
+  width: 100% !important;
+  min-height: 2.25rem !important;
+  padding-top: 0.15rem !important;
+}
+
+#hermes-box-chat .hermes-box-composer-bar-left {
+  display: inline-flex !important;
+  visibility: visible !important;
+  flex-wrap: wrap !important;
+  gap: 0.1rem !important;
+}
+
+#hermes-box-chat .hermes-box-tool,
+#hermes-box-chat #hermes-box-send {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  flex-shrink: 0 !important;
+}
+/* === /GEV_HERMES_COMPOSER_BAR_UNCLIP_V1 === */
+
+/* === GEV_HERMES_WORKSPACE_ARROW_CENTER_V1 === */
+/* Recenter workspace edge chevron on the Cloudy card (glyph + button). */
+#hermes-agent-card,
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card {
+  position: relative !important;
+}
+#hermes-agent-card > #hermes-box-workspace-toggle,
+#hermes-box-chat > #hermes-box-workspace-toggle,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-workspace-toggle {
+  position: absolute !important;
+  top: 50% !important;
+  right: 0 !important;
+  left: auto !important;
+  z-index: 50 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 1.65rem !important;
+  height: 1.65rem !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: translate(50%, -50%) !important;
+  line-height: 0 !important;
+}
+#hermes-box-workspace-toggle[aria-expanded="true"] {
+  transform: translate(50%, -50%) !important;
+}
+#hermes-box-workspace-toggle .hermes-box-workspace-chevron {
+  display: block !important;
+  width: 14px !important;
+  height: 14px !important;
+  margin: 0 auto !important;
+  flex: 0 0 auto !important;
+}
+/* Gold send arrow centered in its circle */
+#hermes-box-chat #hermes-box-send,
+#hermes-box-chat.hermes-box-chat--grok #hermes-box-send {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  line-height: 0 !important;
+}
+#hermes-box-chat #hermes-box-send .hermes-box-send-svg {
+  display: block !important;
+  margin: 0 !important;
+}
+/* === /GEV_HERMES_WORKSPACE_ARROW_CENTER_V1 === */
+
+/* Message Cloudy drag-and-drop affordance */
+#hermes-box-chat.is-dragover #hermes-box-composer,
+#hermes-box-composer.is-dragover {
+  outline: 1px solid rgba(255, 210, 74, 0.85);
+  outline-offset: 2px;
+  background: rgba(255, 210, 74, 0.06);
+}
+#hermes-box-chat.is-dragover::after {
+  content: "Drop files to attach";
+  position: absolute;
+  left: 50%;
+  bottom: 5.5rem;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: #0b0f14;
+  background: #ffd24a;
+  pointer-events: none;
+}

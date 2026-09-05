@@ -866,6 +866,9 @@ export function initHermesBoxChat({
   const spacesPanel = documentRef.getElementById('hermes-box-spaces-panel');
   const spacesList = documentRef.getElementById('hermes-box-spaces-list');
   const spacesStatus = documentRef.getElementById('hermes-box-spaces-status');
+  const workspaceDrawer = documentRef.getElementById('hermes-box-workspace-drawer');
+  const workspaceScrim = documentRef.getElementById('hermes-box-workspace-scrim');
+  const workspaceToggle = documentRef.getElementById('hermes-box-workspace-toggle');
   let activeWorkspacePath = '';
   try {
     activeWorkspacePath = String(windowRef?.localStorage?.getItem(WORKSPACE_KEY) || '').trim();
@@ -877,10 +880,47 @@ export function initHermesBoxChat({
     spacesStatus.hidden = !show || !msg;
   };
 
+  const setWorkspaceExpanded = (open) => {
+    const expanded = open ? 'true' : 'false';
+    documentRef.getElementById('hermes-box-files')?.setAttribute('aria-expanded', expanded);
+    workspaceToggle?.setAttribute('aria-expanded', expanded);
+    workspaceToggle?.setAttribute('aria-label', open ? 'Close workspace' : 'Open workspace');
+    workspaceToggle?.setAttribute('title', open ? 'Close workspace' : 'Workspace');
+  };
+
+  const selectWorkspaceTab = (tab) => {
+    const filesTab = documentRef.getElementById('hermes-box-workspace-tab-files');
+    const artifactsTab = documentRef.getElementById('hermes-box-workspace-tab-artifacts');
+    const filesPane = documentRef.getElementById('hermes-box-workspace-files');
+    const artifactsPane = documentRef.getElementById('hermes-box-workspace-artifacts');
+    const isFiles = tab !== 'artifacts';
+    filesTab?.classList.toggle('is-active', isFiles);
+    artifactsTab?.classList.toggle('is-active', !isFiles);
+    filesTab?.setAttribute('aria-selected', isFiles ? 'true' : 'false');
+    artifactsTab?.setAttribute('aria-selected', isFiles ? 'false' : 'true');
+    if (filesPane) filesPane.hidden = !isFiles;
+    if (artifactsPane) artifactsPane.hidden = isFiles;
+  };
+
+  const refreshArtifactsStub = () => {
+    const countEl = documentRef.getElementById('hermes-box-artifacts-count');
+    const emptyEl = documentRef.getElementById('hermes-box-artifacts-empty');
+    const listEl = documentRef.getElementById('hermes-box-artifacts-list');
+    const count = 0;
+    if (countEl) countEl.textContent = String(count);
+    if (listEl) {
+      listEl.replaceChildren();
+      listEl.hidden = true;
+    }
+    if (emptyEl) emptyEl.hidden = false;
+  };
+
   const closeSpaces = () => {
-    if (!spacesPanel) return;
-    spacesPanel.hidden = true;
-    documentRef.getElementById('hermes-box-files')?.setAttribute('aria-expanded', 'false');
+    if (workspaceDrawer) workspaceDrawer.hidden = true;
+    if (workspaceScrim) workspaceScrim.hidden = true;
+    // legacy: spaces panel itself stays visible inside drawer
+    if (spacesPanel && spacesPanel.hasAttribute('hidden')) spacesPanel.hidden = false;
+    setWorkspaceExpanded(false);
     if (spacesList) spacesList.hidden = true;
   };
 
@@ -967,18 +1007,25 @@ export function initHermesBoxChat({
     }
   };
 
-  const toggleSpaces = async () => {
-    if (!spacesPanel) return;
-    const open = spacesPanel.hidden;
+  const openWorkspaceDrawer = async (tab = 'files') => {
     closeRecent();
     closeSettings();
     closeProfile();
-    if (open) {
-      spacesPanel.hidden = false;
-      documentRef.getElementById('hermes-box-files')?.setAttribute('aria-expanded', 'true');
-      setSpacesStatus('');
-      const payload = await refreshSpacesHeader();
-      if (payload?.worktrees) renderWorktreeList([]);
+    selectWorkspaceTab(tab);
+    refreshArtifactsStub();
+    if (workspaceDrawer) workspaceDrawer.hidden = false;
+    if (workspaceScrim) workspaceScrim.hidden = false;
+    setWorkspaceExpanded(true);
+    setSpacesStatus('');
+    const payload = await refreshSpacesHeader();
+    if (payload?.worktrees) renderWorktreeList([]);
+  };
+
+  const toggleSpaces = async () => {
+    if (!workspaceDrawer && !spacesPanel) return;
+    const isOpen = workspaceDrawer ? !workspaceDrawer.hidden : (spacesPanel && !spacesPanel.hidden);
+    if (!isOpen) {
+      await openWorkspaceDrawer('files');
     } else {
       closeSpaces();
     }
@@ -1014,16 +1061,182 @@ export function initHermesBoxChat({
   };
   wireSpacesPanel();
 
-  // Outside click / Escape close spaces
+  const wireWorkspaceDrawer = () => {
+    workspaceToggle?.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void toggleSpaces();
+    });
+    documentRef.getElementById('hermes-box-workspace-close')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      closeSpaces();
+    });
+    documentRef.getElementById('hermes-box-workspace-refresh')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      void refreshSpacesHeader();
+      refreshArtifactsStub();
+    });
+    documentRef.getElementById('hermes-box-workspace-tab-files')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      selectWorkspaceTab('files');
+    });
+    documentRef.getElementById('hermes-box-workspace-tab-artifacts')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      selectWorkspaceTab('artifacts');
+    });
+    workspaceScrim?.addEventListener('click', (event) => {
+      event.preventDefault();
+      closeSpaces();
+    });
+  };
+  wireWorkspaceDrawer();
+
+  // Outside click / Escape close workspace drawer
   documentRef.addEventListener('click', (event) => {
-    if (!spacesPanel || spacesPanel.hidden) return;
-    const t = event.target;
+    if (!workspaceDrawer || workspaceDrawer.hidden) return;
+    const target = event.target;
     const filesBtnEl = documentRef.getElementById('hermes-box-files');
-    if (!spacesPanel.contains(t) && !filesBtnEl?.contains?.(t)) closeSpaces();
+    if (
+      !workspaceDrawer.contains(target)
+      && !filesBtnEl?.contains?.(target)
+      && !workspaceToggle?.contains?.(target)
+    ) {
+      closeSpaces();
+    }
   });
   documentRef.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeSpaces();
   });
+
+
+  const runSearchLocationSkill = async (place) => {
+    const query = String(place || '').trim();
+    if (!query) return { ok: false, error: 'Need a place' };
+
+    // Use the GEV action runner first (name, args). Do NOT call
+    // styleManager._submitTypedLocationSearch as a "success" path — it often
+    // returns void after a deferred-navigation no-op and we were falsely
+    // reporting "Flying…" while the camera never moved.
+
+    const viaSlash = await maybeRunGlobeAction(`/search-location ${query}`, windowRef, boundRunner);
+    if (viaSlash) {
+      if (viaSlash.ok === false || viaSlash.cancelled) {
+        return {
+          ok: false,
+          error: viaSlash.error || viaSlash.reason || 'Fly cancelled or failed',
+          ...viaSlash,
+        };
+      }
+      // Best-effort LOCATION readout sync after a successful runner fly.
+      try {
+        const ui = windowRef?.__godsEyeView?.styleManager;
+        if (ui && viaSlash.label) {
+          ui._searchedLocationLabel = viaSlash.label;
+          ui._updateLocationMiniStatus?.();
+        }
+      } catch { /* ignore */ }
+      return viaSlash;
+    }
+
+    const runner = boundRunner || windowRef?.__godsEyeView?.voiceCommands?.runner;
+    if (typeof runner !== 'function') {
+      return { ok: false, error: 'Globe navigator not ready yet — retry in a second' };
+    }
+    try {
+      const result = await runner('fly_to_location', {
+        query,
+        viewMode: 'close',
+        skipViewBias: true,
+        waitForArrival: true,
+      });
+      if (!result || result.ok === false || result.cancelled) {
+        return {
+          ok: false,
+          error: result?.error || result?.label || `Could not fly to ${query}`,
+          ...(result && typeof result === 'object' ? result : {}),
+        };
+      }
+      try {
+        const ui = windowRef?.__godsEyeView?.styleManager;
+        if (ui) {
+          ui._searchedLocationLabel = result.label || query;
+          ui._updateLocationMiniStatus?.();
+        }
+      } catch { /* ignore */ }
+      return result;
+    } catch (error) {
+      return { ok: false, error: error?.message || 'Fly failed' };
+    }
+  };
+
+  const wireComposerSkills = () => {
+    const select = documentRef.getElementById('hermes-box-skills-select');
+    const placeInput = documentRef.getElementById('hermes-box-skills-place');
+    if (!select || select.dataset.wired === '1') return;
+    select.dataset.wired = '1';
+
+    const hidePlace = () => {
+      if (!placeInput) return;
+      placeInput.hidden = true;
+      placeInput.value = '';
+    };
+
+    const showPlace = () => {
+      if (!placeInput) return;
+      placeInput.hidden = false;
+      if (!placeInput.value.trim()) placeInput.placeholder = 'New York, NY';
+      try { placeInput.focus(); placeInput.select?.(); } catch { /* ignore */ }
+    };
+
+    const commitPlace = async () => {
+      const query = String(placeInput?.value || '').trim();
+      if (!query) {
+        hidePlace();
+        select.value = '';
+        return;
+      }
+      try {
+        const result = await runSearchLocationSkill(query);
+        if (result?.ok === false || result?.cancelled) {
+          appendBubble('assistant', text(result.error || result.label || 'Could not fly there', 200), { source: 'skills-error' });
+        } else {
+          const label = result?.label || query;
+          appendBubble('assistant', text(`Flying to ${label}`, 200), { source: 'skills' });
+        }
+      } finally {
+        // Always collapse place UI so the paperclip/mic/send row is not pushed off-screen.
+        hidePlace();
+        select.value = '';
+      }
+    };
+
+    select.addEventListener('change', () => {
+      const skill = String(select.value || '').trim();
+      if (!skill) {
+        hidePlace();
+        return;
+      }
+      if (skill === '/search-location') {
+        // In-card place field — never window.prompt / browser dialogs.
+        showPlace();
+        return;
+      }
+      hidePlace();
+      select.value = '';
+    });
+
+    placeInput?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        void commitPlace();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        hidePlace();
+        select.value = '';
+      }
+    });
+  };
 
   const wireComposerBar = () => {
     const attachBtn = documentRef.getElementById('hermes-box-attach');
@@ -1137,6 +1350,99 @@ export function initHermesBoxChat({
     });
   };
   wireComposerBar();
+  wireComposerSkills();
+
+  // Ctrl/Cmd+V paste (text + files) and drag/drop onto Message Cloudy.
+  const wireComposerPasteAndDrop = () => {
+    const composerEl = documentRef.getElementById('hermes-box-composer') || input?.closest?.('form');
+    const dropSurface = chat || composerEl || input;
+    if (!input || !dropSurface) return;
+    if (dropSurface.dataset.pasteDropWired === '1') return;
+    dropSurface.dataset.pasteDropWired = '1';
+
+    const ingestAttachmentFiles = async (fileList) => {
+      const files = Array.from(fileList || []).filter(Boolean);
+      if (!files.length) return 0;
+      let added = 0;
+      for (const file of files.slice(0, 6)) {
+        if (pendingAttachments.length >= 8) break;
+        const item = await readFileAsAttachment(file);
+        pendingAttachments.push(item);
+        added += 1;
+      }
+      renderAttachChips();
+      refreshProfilePanel();
+      return added;
+    };
+
+    // If focus is inside Cloudy but not the textarea, focus it so Ctrl+V lands there.
+    dropSurface.addEventListener('keydown', (event) => {
+      const pasteChord = (event.ctrlKey || event.metaKey)
+        && !event.altKey
+        && String(event.key || '').toLowerCase() === 'v';
+      if (!pasteChord) return;
+      const t = event.target;
+      if (t === input) return;
+      if (t?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
+      try { input.focus(); } catch { /* ignore */ }
+    }, true);
+
+    input.addEventListener('paste', async (event) => {
+      const cd = event.clipboardData;
+      if (!cd) return;
+      const files = Array.from(cd.files || []);
+      if (!files.length) return; // text paste stays native
+      event.preventDefault();
+      await ingestAttachmentFiles(files);
+      try { input.focus(); } catch { /* ignore */ }
+    });
+
+    let dragDepth = 0;
+    const setDragOver = (on) => {
+      composerEl?.classList.toggle('is-dragover', on);
+      chat?.classList.toggle('is-dragover', on);
+    };
+    const isFileDrag = (event) => {
+      const types = event?.dataTransfer?.types;
+      if (!types) return false;
+      return Array.from(types).includes('Files');
+    };
+    dropSurface.addEventListener('dragenter', (event) => {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      dragDepth += 1;
+      setDragOver(true);
+    });
+    dropSurface.addEventListener('dragover', (event) => {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      try { event.dataTransfer.dropEffect = 'copy'; } catch { /* ignore */ }
+      setDragOver(true);
+    });
+    dropSurface.addEventListener('dragleave', (event) => {
+      if (!isFileDrag(event)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) setDragOver(false);
+    });
+    dropSurface.addEventListener('drop', async (event) => {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragDepth = 0;
+      setDragOver(false);
+      await ingestAttachmentFiles(event.dataTransfer?.files);
+      try { input.focus(); } catch { /* ignore */ }
+    });
+
+    // Reuse same ingest path for the paperclip file picker.
+    const attachInput = documentRef.getElementById('hermes-box-attach-input');
+    if (attachInput && attachInput.dataset.ingestRewired !== '1') {
+      attachInput.dataset.ingestRewired = '1';
+      // leave existing change listener; it already pushes attachments
+    }
+  };
+  wireComposerPasteAndDrop();
+
 
   // Outside-click / Escape also closes profile.
   documentRef.addEventListener('click', (event) => {

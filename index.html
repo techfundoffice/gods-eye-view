@@ -232,26 +232,71 @@
                 <button type="button" id="hermes-box-settings-clear-recent" class="hermes-box-settings-item">Clear recent tasks</button>
                 <button type="button" id="hermes-box-settings-new-task" class="hermes-box-settings-item">New task</button>
               </div>
-              <div id="hermes-box-spaces-panel" class="hermes-box-spaces-panel hermes-box-settings-panel" hidden role="dialog" aria-label="Workspaces">
-                <div class="hermes-box-settings-head hermes-box-spaces-head">
-                  <div class="hermes-box-spaces-home-label" id="hermes-box-spaces-home-label">Home</div>
-                  <div class="hermes-box-spaces-home-path" id="hermes-box-spaces-home-path">/home/runner/workspace</div>
+              <button
+                type="button"
+                id="hermes-box-workspace-toggle"
+                class="hermes-box-workspace-toggle"
+                title="Workspace"
+                aria-label="Open workspace"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                aria-controls="hermes-box-workspace-drawer"
+              >
+                <svg class="hermes-box-workspace-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                  <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/>
+                </svg>
+              </button>
+              <div id="hermes-box-workspace-scrim" class="hermes-box-workspace-scrim" hidden></div>
+              <aside
+                id="hermes-box-workspace-drawer"
+                class="hermes-box-workspace-drawer"
+                hidden
+                role="dialog"
+                aria-label="Workspace"
+                aria-modal="true"
+              >
+                <header class="hermes-box-workspace-head">
+                  <div class="hermes-box-workspace-title">WORKSPACE</div>
+                  <div class="hermes-box-workspace-tools" role="group" aria-label="Workspace tools">
+                    <button type="button" id="hermes-box-workspace-refresh" class="hermes-box-workspace-tool" title="Refresh" aria-label="Refresh workspace">
+                      <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+                    </button>
+                    <button type="button" id="hermes-box-workspace-close" class="hermes-box-workspace-tool" title="Close" aria-label="Close workspace">
+                      <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                    </button>
+                  </div>
+                </header>
+                <div class="hermes-box-workspace-tabs" role="tablist" aria-label="Workspace sections">
+                  <button type="button" id="hermes-box-workspace-tab-files" class="hermes-box-workspace-tab is-active" role="tab" aria-selected="true" aria-controls="hermes-box-workspace-files" data-workspace-tab="files">Files</button>
+                  <button type="button" id="hermes-box-workspace-tab-artifacts" class="hermes-box-workspace-tab" role="tab" aria-selected="false" aria-controls="hermes-box-workspace-artifacts" data-workspace-tab="artifacts">Artifacts <span id="hermes-box-artifacts-count" class="hermes-box-workspace-count">0</span></button>
                 </div>
-                <button type="button" id="hermes-box-spaces-worktree" class="hermes-box-settings-item hermes-box-spaces-item" data-spaces-action="worktree">
-                  <span class="hermes-box-spaces-item-title">New conversation in worktree</span>
-                  <span class="hermes-box-spaces-item-desc">Create an isolated git worktree for this workspace.</span>
-                </button>
-                <button type="button" id="hermes-box-spaces-choose" class="hermes-box-settings-item hermes-box-spaces-item" data-spaces-action="choose">
-                  <span class="hermes-box-spaces-item-title">Choose workspace path</span>
-                  <span class="hermes-box-spaces-item-desc">Add a validated path and switch this conversation.</span>
-                </button>
-                <button type="button" id="hermes-box-spaces-manage" class="hermes-box-settings-item hermes-box-spaces-item" data-spaces-action="manage">
-                  <span class="hermes-box-spaces-item-title">Manage workspaces</span>
-                  <span class="hermes-box-spaces-item-desc">Open the Spaces panel.</span>
-                </button>
-                <ul id="hermes-box-spaces-list" class="hermes-box-spaces-list" hidden role="list"></ul>
-                <p id="hermes-box-spaces-status" class="hermes-box-spaces-status" hidden></p>
-              </div>
+                <div id="hermes-box-workspace-files" class="hermes-box-workspace-pane" role="tabpanel" data-workspace-pane="files">
+                  <div id="hermes-box-spaces-panel" class="hermes-box-spaces-panel hermes-box-spaces-panel--in-drawer">
+                    <div class="hermes-box-settings-head hermes-box-spaces-head">
+                      <div class="hermes-box-spaces-home-label" id="hermes-box-spaces-home-label">Home</div>
+                      <div class="hermes-box-spaces-home-path" id="hermes-box-spaces-home-path">/home/runner/workspace</div>
+                    </div>
+                    <button type="button" id="hermes-box-spaces-worktree" class="hermes-box-settings-item hermes-box-spaces-item" data-spaces-action="worktree">
+                      <span class="hermes-box-spaces-item-title">New conversation in worktree</span>
+                      <span class="hermes-box-spaces-item-desc">Create an isolated git worktree for this workspace.</span>
+                    </button>
+                    <button type="button" id="hermes-box-spaces-choose" class="hermes-box-settings-item hermes-box-spaces-item" data-spaces-action="choose">
+                      <span class="hermes-box-spaces-item-title">Choose workspace path</span>
+                      <span class="hermes-box-spaces-item-desc">Add a validated path and switch this conversation.</span>
+                    </button>
+                    <button type="button" id="hermes-box-spaces-manage" class="hermes-box-settings-item hermes-box-spaces-item" data-spaces-action="manage">
+                      <span class="hermes-box-spaces-item-title">Manage workspaces</span>
+                      <span class="hermes-box-spaces-item-desc">List known worktrees for this project.</span>
+                    </button>
+                    <ul id="hermes-box-spaces-list" class="hermes-box-spaces-list" hidden role="list"></ul>
+                    <p id="hermes-box-spaces-status" class="hermes-box-spaces-status" hidden></p>
+                  </div>
+                </div>
+                <div id="hermes-box-workspace-artifacts" class="hermes-box-workspace-pane" role="tabpanel" data-workspace-pane="artifacts" hidden>
+                  <p class="hermes-box-workspace-empty" id="hermes-box-artifacts-empty">No artifacts yet.</p>
+                  <ul id="hermes-box-artifacts-list" class="hermes-box-artifacts-list" hidden role="list"></ul>
+                </div>
+              </aside>
               <div id="hermes-box-profile-panel" class="hermes-box-profile-panel" hidden role="dialog" aria-label="Profile">
                 <div class="hermes-box-profile-head">Hermes Profile</div>
                 <dl class="hermes-box-profile-dl">
@@ -292,6 +337,23 @@
               <div id="hermes-box-attach-chips" class="hermes-box-attach-chips" hidden aria-label="Attached files"></div>
               <form id="hermes-box-composer" class="hermes-box-composer hermes-box-composer--native" autocomplete="off" onsubmit="return false;">
                 <textarea id="hermes-box-input" class="hermes-box-input" rows="1" placeholder="Message Cloudy..." maxlength="1500" aria-label="Message Cloudy"></textarea>
+                <div class="hermes-box-skills-row" id="hermes-box-skills-row">
+                  <select id="hermes-box-skills-select" class="hermes-box-skills-select" aria-label="/skills">
+                    <option value="">/skills</option>
+                    <option value="/search-location">/search-location</option>
+                  </select>
+                  <input
+                    id="hermes-box-skills-place"
+                    class="hermes-box-skills-place"
+                    type="text"
+                    hidden
+                    placeholder="New York, NY"
+                    maxlength="200"
+                    aria-label="Place for /search-location"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </div>
                 <div class="hermes-box-composer-bar" role="toolbar" aria-label="Hermes composer controls">
                   <div class="hermes-box-composer-bar-left">
                     <button type="button" id="hermes-box-attach" class="hermes-box-tool" title="Attach" aria-label="Attach">
@@ -307,7 +369,7 @@
                     <button type="button" id="hermes-box-record-video" class="hermes-box-tool" title="Record video" aria-label="Record video" aria-pressed="false">
                       <span class="material-symbols-outlined" aria-hidden="true">videocam</span>
                     </button>
-                    <button type="button" id="hermes-box-files" class="hermes-box-tool" title="Workspaces" aria-label="Workspaces" aria-haspopup="dialog" aria-expanded="false" aria-controls="hermes-box-spaces-panel">
+                    <button type="button" id="hermes-box-files" class="hermes-box-tool" title="Workspace" aria-label="Workspace" aria-haspopup="dialog" aria-expanded="false" aria-controls="hermes-box-workspace-drawer">
                       <span class="material-symbols-outlined" aria-hidden="true">folder</span>
                     </button>
                     <button type="button" id="hermes-box-tune" class="hermes-box-tool" title="Settings" aria-label="Composer settings">
@@ -814,10 +876,10 @@
         <div class="location-city-row">
           <div id="location-pills" class="location-pills"></div>
           <div class="location-search-wrap">
-            <button id="search-toggle" class="search-toggle-btn" title="#Search-Location">
+            <button id="search-toggle" class="search-toggle-btn" title="/search-location">
               <span>&#x1F50E;</span>
             </button>
-            <input type="text" id="location-search" placeholder="#Search-Location" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="location-suggestions" />
+            <input type="text" id="location-search" placeholder="/search-location" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="location-suggestions" />
           </div>
         </div>
         <ul id="location-suggestions" class="location-suggestions" hidden role="listbox" aria-label="Location suggestions"></ul>

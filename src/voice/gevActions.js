@@ -2362,7 +2362,9 @@ async function flyToRequestedLocation(viewer, args, {
     const destination = await searchAndFlyTo(viewer, query, {
       ...(rangeM ? { range: rangeM } : {}),
       forceClose: args.viewMode === 'close',
-      skipViewBias: args.viewMode !== 'close',
+      // Explicit skipViewBias wins (skills /search-location). Otherwise keep
+      // prior rule: close voice asks stay view-biased; overview skips bias.
+      skipViewBias: args.skipViewBias === true || (args.skipViewBias !== false && args.viewMode !== 'close'),
       // 'overview' frames the geocode viewport even for precise-place results —
       // previously dropped here, so "overview of Zilker Park" flew to a rooftop.
       viewMode: args.viewMode || 'overview',

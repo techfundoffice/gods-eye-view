@@ -113,6 +113,10 @@ test('/youtube-channel carries a URL and reaches only the player tool', () => {
 test("resolvePublicSlashTool maps left-nav verbs", () => {
   assert.equal(resolvePublicSlashTool("/fly Tokyo").tool?.name, "fly_to_location");
   assert.equal(resolvePublicSlashTool("/fly Tokyo").tool?.arguments?.query, "Tokyo");
+  assert.equal(resolvePublicSlashTool("/search-location New York, NY").tool?.name, "fly_to_location");
+  assert.equal(resolvePublicSlashTool("/search-location New York, NY").tool?.arguments?.query, "New York, NY");
+  assert.equal(resolvePublicSlashTool("/search-location New York, NY").tool?.arguments?.viewMode, "close");
+  assert.equal(resolvePublicSlashTool("/search-location New York, NY").tool?.arguments?.skipViewBias, true);
   assert.equal(resolvePublicSlashTool("/layer flights off").tool?.arguments?.enabled, false);
   assert.equal(resolvePublicSlashTool("/layer cctv on").tool?.arguments?.layerId, "cctv");
   assert.equal(resolvePublicSlashTool("/cctv").tool?.arguments?.action, "enable");

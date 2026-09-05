@@ -258,7 +258,7 @@ async function init() {
     try { initLeftNavAutoscroll(document); } catch (err) { console.warn('[left-nav-autoscroll]', err); }
     try { initImageLibrary(document); } catch (err) { console.warn('[image-library]', err); }
     try { initLeftYtChrome(document); } catch (err) { console.warn('[left-yt-chrome]', err); }
-     try { initHomeVideo(document); } catch (err) { console.warn('[home-video]', err); }
+     try { initHomeVideo(document, { muted: true }); } catch (err) { console.warn('[home-video]', err); }
      try { initTrendingCommentator(document); }
      catch (err) { console.warn('[split-view]', err); }
      try { initHomeVideo(document, { rootId: SECONDARY_ROOT_ID, muted: true, primary: false }); }
@@ -709,7 +709,7 @@ async function init() {
     try { initLeftNavAutoscroll(document); } catch (err) { console.warn('[left-nav-autoscroll]', err); }
     try { initImageLibrary(document); } catch (err) { console.warn('[image-library]', err); }
     try { initLeftYtChrome(document); } catch (err) { console.warn('[left-yt-chrome]', err); }
-     try { initHomeVideo(document); } catch (err) { console.warn('[home-video]', err); }
+     try { initHomeVideo(document, { muted: true }); } catch (err) { console.warn('[home-video]', err); }
      try { initTrendingCommentator(document); }
      catch (err) { console.warn('[split-view]', err); }
      try { initHomeVideo(document, { rootId: SECONDARY_ROOT_ID, muted: true, primary: false }); }

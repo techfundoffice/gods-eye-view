@@ -234,15 +234,42 @@ export function flyToLandmark(viewer, lat, lon, options = {}) {
     try { onStart(); } catch { /* no-op */ }
   }
 
-  // Fly to target, then lock with lookAt for guaranteed centering
-  viewer.camera.flyToBoundingSphere(
-    new Cesium.BoundingSphere(targetPosition, boundingRadius),
-    {
-      offset: hpr,
+  // Fly to target, then lock with lookAt for guaranteed centering.
+  // Some camera/frustum states throw Cesium DeveloperError ("left is required");
+  // fall back to a simple flyTo destination so search-location still works.
+  try {
+    viewer.camera.flyToBoundingSphere(
+      new Cesium.BoundingSphere(targetPosition, boundingRadius),
+      {
+        offset: hpr,
+        duration,
+        complete: () => {
+          try {
+            viewer.camera.lookAt(targetPosition, hpr);
+            viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+          } catch { /* lookAt optional */ }
+          if (typeof onComplete === 'function') {
+            try { onComplete(); } catch { /* no-op */ }
+          }
+        },
+        cancel: () => {
+          if (typeof onCancel === 'function') {
+            try { onCancel(); } catch { /* no-op */ }
+          }
+        },
+      },
+    );
+  } catch (error) {
+    console.warn('[flyToLandmark] flyToBoundingSphere failed; flyTo fallback', error);
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(lon, lat, Math.max(framingRange, 5000)),
+      orientation: {
+        heading: Cesium.Math.toRadians(heading),
+        pitch: Cesium.Math.toRadians(pitch),
+        roll: 0,
+      },
       duration,
       complete: () => {
-        viewer.camera.lookAt(targetPosition, hpr);
-        viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
         if (typeof onComplete === 'function') {
           try { onComplete(); } catch { /* no-op */ }
         }
@@ -252,8 +279,8 @@ export function flyToLandmark(viewer, lat, lon, options = {}) {
           try { onCancel(); } catch { /* no-op */ }
         }
       },
-    }
-  );
+    });
+  }
 
   return {
     targetPosition,
@@ -854,21 +881,32 @@ function flyToViewportBounds(viewer, viewport, options = {}) {
   if (typeof onStart === 'function') {
     try { onStart(); } catch { /* no-op */ }
   }
-  viewer.camera.flyTo({
-    destination: rectangle,
-    duration,
-    endTransform: Cesium.Matrix4.IDENTITY,
-    complete: () => {
-      if (typeof onComplete === 'function') {
-        try { onComplete(); } catch { /* no-op */ }
-      }
-    },
-    cancel: () => {
-      if (typeof onCancel === 'function') {
-        try { onCancel(); } catch { /* no-op */ }
-      }
-    },
-  });
+  try {
+    viewer.camera.flyTo({
+      destination: rectangle,
+      duration,
+      endTransform: Cesium.Matrix4.IDENTITY,
+      complete: () => {
+        if (typeof onComplete === 'function') {
+          try { onComplete(); } catch { /* no-op */ }
+        }
+      },
+      cancel: () => {
+        if (typeof onCancel === 'function') {
+          try { onCancel(); } catch { /* no-op */ }
+        }
+      },
+    });
+  } catch (error) {
+    console.warn('[flyToViewportBounds] flyTo failed; landmark fallback', error);
+    flyToLandmark(viewer, metrics.centerLat, metrics.centerLng, {
+      range: Math.max(8000, metrics.lonSpanDeg * 111000 * 0.6),
+      pitch: -45,
+      duration,
+      onComplete,
+      onCancel,
+    });
+  }
   // Same short-way-round rule for the reported centre: averaging raw longitudes
   // puts a dateline-crossing box's centre on the opposite side of the planet.
   return {
