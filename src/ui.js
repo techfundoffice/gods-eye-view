@@ -9559,6 +9559,16 @@ export class StyleManager {
     }
   }
 
+  /**
+   * Public Street View thumb for `/street-level` and Hermes auto-pilot.
+   * Same preview the LOCATION search box already uses.
+   * @param {{latitude?: number, longitude?: number, label?: string}} destination
+   * @returns {void}
+   */
+  showLocationStreetView(destination) {
+    this._showLocationStreetView(destination);
+  }
+
   _showLocationStreetView(destination) {
     const latitude = Number(destination?.latitude);
     const longitude = Number(destination?.longitude);

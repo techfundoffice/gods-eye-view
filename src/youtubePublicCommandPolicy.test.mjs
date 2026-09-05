@@ -11,6 +11,8 @@ import {
   publicCommandLegend,
   toolsForPublicMode,
   validatePublicToolCall,
+  AUTO_PILOT_OFF_REPLY,
+  AUTO_PILOT_ON_REPLY,
 } from './youtubePublicCommandPolicy.js';
 
 test('registry is deeply immutable, starts with /help, and includes /explore-manually plus 31 GEV tools', () => {
@@ -19,7 +21,10 @@ test('registry is deeply immutable, starts with /help, and includes /explore-man
   assert.ok(Object.keys(PUBLIC_COMMAND_REGISTRY).includes('/radio'));
   assert.ok(Object.keys(PUBLIC_COMMAND_REGISTRY).includes('/scene'));
   assert.ok(Object.keys(PUBLIC_COMMAND_REGISTRY).includes('/style-snow'));
+  assert.ok(Object.keys(PUBLIC_COMMAND_REGISTRY).includes('/auto-pilot'));
+  assert.ok(Object.keys(PUBLIC_COMMAND_REGISTRY).includes('/street-level'));
   assert.equal(Object.keys(PUBLIC_COMMAND_REGISTRY)[0], '/help');
+  assert.equal(Object.keys(PUBLIC_COMMAND_REGISTRY)[1], '/auto-pilot');
   assert.equal(publicCommandLegend()[0].command, '/help');
   assert.equal(PUBLIC_VIEW_PRESETS['/explore-manually'], 'explore');
   assert.equal(PUBLIC_GEV_TOOL_NAMES.length, 31);
@@ -80,6 +85,8 @@ test('server validator rejects mode violations, extra keys, bad types and ranges
   assert.match(PUBLIC_HELP_REPLY, /\/fly/);
   assert.match(PUBLIC_HELP_REPLY, /\/cctv/);
   assert.match(PUBLIC_HELP_REPLY, /\/style-thermal/);
+  assert.match(PUBLIC_HELP_REPLY, /\/auto-pilot/);
+  assert.match(PUBLIC_HELP_REPLY, /\/street-level/);
 });
 
 test('every schema is a strict server-safe validator', () => {
@@ -122,4 +129,37 @@ test("resolvePublicSlashTool maps left-nav verbs", () => {
   assert.equal(resolvePublicSlashTool("/help").tool, null);
   assert.match(resolvePublicSlashTool("/help").reply || "", /\/fly/);
   assert.equal(resolvePublicSlashTool("hello").ok, false);
+});
+
+test('/auto-pilot is a director slash, not orbit-only move_camera', () => {
+  const start = resolvePublicSlashTool('/auto-pilot');
+  assert.equal(start.ok, true);
+  assert.equal(start.command, '/auto-pilot');
+  assert.equal(start.tool, null);
+  assert.equal(start.autoPilot, 'start');
+  assert.equal(start.reply, AUTO_PILOT_ON_REPLY);
+  assert.equal(PUBLIC_COMMAND_REGISTRY['/auto-pilot'].tools.length, 0);
+
+  const stop = resolvePublicSlashTool('/auto-pilot off');
+  assert.equal(stop.autoPilot, 'stop');
+  assert.equal(stop.reply, AUTO_PILOT_OFF_REPLY);
+  assert.equal(stop.tool, null);
+
+  const alias = resolvePublicSlashTool('/autopilot stop');
+  assert.equal(alias.command, '/auto-pilot');
+  assert.equal(alias.autoPilot, 'stop');
+});
+
+test('/street-level maps to a close fly_to_location', () => {
+  const tokyo = resolvePublicSlashTool('/street-level Tokyo');
+  assert.equal(tokyo.ok, true);
+  assert.equal(tokyo.tool?.name, 'fly_to_location');
+  assert.equal(tokyo.tool?.arguments?.query, 'Tokyo');
+  assert.equal(tokyo.tool?.arguments?.viewMode, 'close');
+  assert.equal(tokyo.streetView, true);
+
+  const bare = resolvePublicSlashTool('/street-level');
+  assert.equal(bare.ok, true);
+  assert.equal(bare.tool?.arguments?.viewMode, 'close');
+  assert.ok(bare.tool?.arguments?.query);
 });
