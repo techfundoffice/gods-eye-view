@@ -52,5 +52,11 @@
     "label": "Home Video Player",
     "description": "Default video/playlist and the approved-channel list for the home player (#gev-home-video)",
     "module": "./home-video.js"
+  },
+  {
+    "id": "screenshot-player",
+    "label": "Screenshot Player",
+    "description": "Upload and manage the persistent home-page screenshot slideshow (#gev-screenshot-player)",
+    "module": "./screenshot-player.js"
   }
 ]

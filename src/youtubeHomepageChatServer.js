@@ -150,6 +150,8 @@ function publicFeedBody(identity, extras = {}) {
     commands: [],
     ...extras,
   };
+  youtubeHomepageChatMiddleware.getBinding = () => ({ ...lastBinding });
+  return youtubeHomepageChatMiddleware;
 }
 
 /**
@@ -214,7 +216,7 @@ export function createYoutubeHomepageChatMiddleware({
     getBinding: () => lastBinding,
   });
 
-  return async function youtubeHomepageChatMiddleware(req, res) {
+  const youtubeHomepageChatMiddleware = async function youtubeHomepageChatMiddleware(req, res) {
     const method = String(req.method || 'GET').toUpperCase();
     const parsed = new URL(String(req.url || '/'), 'http://internal');
     if (parsed.pathname === '/starter') {

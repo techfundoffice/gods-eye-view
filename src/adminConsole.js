@@ -372,6 +372,28 @@ export function createAdminClient({ fetchImpl = globalThis.fetch } = {}) {
     return payload;
   }
 
+  async function screenshotRequest(path = '', { method = 'GET', body, form } = {}) {
+    const headers = { Accept: 'application/json' };
+    if (method !== 'GET') headers[ADMIN_REQUEST_HEADER] = '1';
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const response = await fetchImpl(`/api/screenshot-player${path}`, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: form || (body === undefined ? undefined : JSON.stringify(body)),
+    });
+    let payload = {};
+    try { payload = await response.json(); } catch { /* empty response */ }
+    if (!response.ok) {
+      const error = new Error(payload?.error?.message || 'Screenshot Player request failed');
+      error.kind = payload?.error?.kind || 'request';
+      error.status = response.status;
+      error.payload = payload;
+      throw error;
+    }
+    return payload;
+  }
+
   return {
     session: () => request('/session'),
     login: (password) => request('/login', { method: 'POST', body: { password } }),
@@ -407,6 +429,18 @@ export function createAdminClient({ fetchImpl = globalThis.fetch } = {}) {
     saveHermesYoutubeAdmin: (body) => request('/hermes-youtube-admin', { method: 'POST', body }),
     homeVideo: () => request('/home-video'),
     saveHomeVideo: (body) => request('/home-video', { method: 'POST', body }),
+    screenshotPlayer: () => screenshotRequest(),
+    uploadScreenshot: (file, title = '') => {
+      const form = new FormData();
+      form.append('file', file);
+      if (String(title || '').trim()) form.append('title', String(title).trim());
+      return screenshotRequest('/upload', { method: 'POST', form });
+    },
+    saveScreenshotPlayer: (secondsPerImage) => screenshotRequest('', {
+      method: 'PATCH',
+      body: { secondsPerImage },
+    }),
+    deleteScreenshot: (id) => screenshotRequest(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     trendingCommentary: () => request('/youtube-trending'),
     saveTrendingCommentary: (body) => request('/youtube-trending', { method: 'POST', body }),
     refreshTrendingCommentary: () => request('/youtube-trending/refresh', { method: 'POST' }),

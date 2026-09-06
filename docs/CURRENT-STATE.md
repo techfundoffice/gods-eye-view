@@ -1,6 +1,16 @@
 # Cloud Computer AI.com Current State
 
-Updated: September 5, 2026
+Updated: September 6, 2026
+
+> **2026-09-06 — the fourth home media panel is a persistent Screenshot
+> Player.** `#gev-screenshot-player` starts expanded at Medium size, displays
+> still images in a 16:9 frame with crossfades, and loops through the on-disk
+> playlist at the ADMIN-configured interval (eight seconds by default). Public
+> clients read `/api/screenshot-player`; mutations require either an
+> authenticated ADMIN browser session or `Authorization: Bearer
+> <SCREENSHOT_PLAYER_TOKEN>`. `POST /api/screenshot-player/upload` accepts one
+> PNG/JPEG `file` field up to 10 MB plus an optional `title`. ADMIN →
+> Screenshot Player owns upload, thumbnails, deletion, and timing.
 
 > **2026-09-05 — `/auto-pilot` is a Hermes director, not a silent orbit.**
 > Cloudy / Hermes box chat (`#hermes-box-chat`) and matching NL

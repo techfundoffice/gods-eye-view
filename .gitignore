@@ -14,3 +14,7 @@ output/
 
 # Google OAuth client JSON must not be committed
 attached_assets/client_secret*.json
+
+# Runtime Screenshot Player uploads persist in the workspace but are not source.
+public/screenshot-player/*
+!public/screenshot-player/.gitkeep

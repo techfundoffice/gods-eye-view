@@ -539,6 +539,23 @@ export function initHermesBoxChat({
     li.append(actions);
   };
 
+  const enqueueOwnerLiveChat = (messageText, meta = {}) => {
+    const source = String(meta.source || '').trim();
+    if (!messageText || meta.ephemeral || ['error', 'slash-error', 'skills-error'].includes(source)) return;
+    try {
+      void fetchImpl('/api/hermes/owner-live-chat', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: String(messageText).slice(0, 2000),
+          source: source || 'cloudy',
+          messageId: `gev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        }),
+      }).catch(() => {});
+    } catch { /* live chat posting never affects the local bubble */ }
+  };
+
   const appendBubble = (role, message, meta = {}) => {
     const li = documentRef.createElement('li');
     li.className = `hermes-box-msg hermes-box-msg-${role}`;
@@ -562,6 +579,7 @@ export function initHermesBoxChat({
     if (!meta.ephemeral) {
       history.push({ role, text: msgText, source: meta.source || '', at: Date.now() });
       persist();
+      if (role === 'assistant') enqueueOwnerLiveChat(msgText, meta);
     }
     try { li.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch { /* ignore */ }
     return li;

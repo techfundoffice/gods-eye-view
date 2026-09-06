@@ -3,6 +3,15 @@
 This changelog records public product changes. For the authoritative description
 of current runtime behavior, see [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md).
 
+## [Unreleased] — 2026-09-06
+
+### Added
+
+- A fourth home-page **Screenshot Player** starts expanded at Medium size and
+  crossfades through a persistent PNG/JPEG playlist. ADMIN can upload one image
+  at a time, remove images, and set the slideshow interval; authenticated
+  external producers can feed the same player with a configured bearer token.
+
 ## [Unreleased] — 2026-09-05
 
 ### Added

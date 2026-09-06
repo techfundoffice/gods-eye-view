@@ -19486,6 +19486,29 @@ nav.left-yt-chrome {
   display: block;
 }
 
+.gev-screenshot-player-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 700ms ease;
+}
+
+.gev-screenshot-player-image.is-active {
+  opacity: 1;
+}
+
+.gev-screenshot-player-format {
+  flex: 1;
+  min-width: 0;
+  color: #f1f1f1;
+  font: 9px var(--font-mono);
+  letter-spacing: 0.4px;
+}
+
 /* Everything below the frame is operator/viewer chrome, not the video. */
 .gev-home-video[data-size="lg"] .gev-home-video-bar,
 .gev-home-video[data-size="lg"] .gev-home-video-recommend,
@@ -19666,6 +19689,55 @@ body.ui-clean-view .gev-home-video-rail {
 }
 .admin-home-video-message.warn { color: #ff7272; }
 .admin-home-video-message[hidden] { display: none; }
+
+.admin-screenshot-player {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-screenshot-player-form,
+.admin-screenshot-player-settings {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-screenshot-player-list {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-screenshot-player-item {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--btn-radius);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.admin-screenshot-player-thumb {
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  display: block;
+  object-fit: contain;
+  background: #000;
+}
+
+.admin-screenshot-player-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  font-family: var(--font-mono);
+}
+
+.admin-screenshot-player-copy strong,
+.admin-screenshot-player-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* === GEV_TRENDING_COMMENTATOR_V1 ===
    The split surface is an instrument panel, not a second queue player. */

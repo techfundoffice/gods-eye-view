@@ -65,12 +65,14 @@ import { createHermesHarnessController } from './src/hermesHarnessController.js'
 import { createHermesTrainingRuntime } from './src/hermesTrainingRuntime.js';
 import { createHermesTrainingViewerGate } from './src/hermesTrainingViewerGate.js';
 import { createYoutubeLiveChatPoster } from './src/hermesYoutubeReply.js';
+import { createOwnerLiveChatQueue } from './src/ownerLiveChatQueue.js';
 import { createLiveCommentIngestWorker } from './src/youtubeLiveCommentIngest.js';
 import { createLiveStreamController } from './src/liveStream.js';
 import { createLiveSessionController } from './src/liveSession.js';
-import { createAdminMiddleware } from './src/adminServer.js';
+import { createAdminMiddleware, createAdminSessionAuthorizer } from './src/adminServer.js';
 import { createGevApiMiddleware } from './src/gevApiServer.js';
 import { createHomeVideoServer } from './src/homeVideoServer.js';
+import { createScreenshotPlayerServer } from './src/screenshotPlayerServer.js';
 import { createYoutubeTrendingCommentary } from './src/youtubeTrendingCommentary.js';
 import { createAdminAuth } from './src/adminAuth.js';
 import { createAdminStore } from './src/adminStore.js';
@@ -95,6 +97,7 @@ let youtubeOAuthSingleton = null;
 let liveSessionSingleton = null;
 let replitAdminAuthSingleton = null;
 let publicCommandRuntimeSingleton = null;
+let ownerLiveChatQueueSingleton = null;
 let youtubeTrendingSingleton = null;
 
 function sharedYoutubeTrending() {
@@ -190,6 +193,19 @@ function sharedPublicCommandRuntime() {
     void publicCommandRuntimeSingleton.rotateExecutor();
   }
   return publicCommandRuntimeSingleton;
+}
+
+function sharedOwnerLiveChatQueue({ poster = null, getBinding = null } = {}) {
+  if (!ownerLiveChatQueueSingleton) {
+    ownerLiveChatQueueSingleton = createOwnerLiveChatQueue({
+      poster,
+      getBinding: getBinding || sharedGevBinding,
+    });
+  } else {
+    if (poster) ownerLiveChatQueueSingleton.setPoster(poster);
+    if (getBinding) ownerLiveChatQueueSingleton.setBindingProvider(getBinding);
+  }
+  return ownerLiveChatQueueSingleton;
 }
 
 function sharedGevBinding() {
@@ -7718,7 +7734,7 @@ export function youtubeProxy({
     if (!authorization) return null;
     return createYoutubeApiCaller(oauth.proxy, authorization);
   }
-  commandRuntime.setYoutubePoster?.(createYoutubeLiveChatPoster({
+  const ownerLiveChatPoster = createYoutubeLiveChatPoster({
     call: async (_method, params, body) => {
       const authorization = await oauth.findWritableAuthorization();
       if (!authorization) {
@@ -7732,7 +7748,8 @@ export function youtubeProxy({
         body,
       });
     },
-  }));
+  });
+  commandRuntime.setYoutubePoster?.(ownerLiveChatPoster);
   const homepageChatMiddleware = createYoutubeHomepageChatMiddleware({
     ingest: commentIngest,
     commandRuntime,
@@ -7740,6 +7757,19 @@ export function youtubeProxy({
     innerTubeChat: createYoutubeInnerTubeChat(),
     discoverInnerTubeVideo: () => discoverPublicLiveVideo({ channel: '@cloudcomputerai' }),
   });
+  const ownerLiveChatQueue = sharedOwnerLiveChatQueue({ poster: ownerLiveChatPoster });
+  ownerLiveChatQueue.setBindingProvider(
+    () => homepageChatMiddleware.getBinding?.() || sharedGevBinding(),
+  );
+  const ownerLiveChatMiddleware = async (req, res, next) => {
+    try {
+      if (await ownerLiveChatQueue.handle(req, res)) return;
+    } catch (error) {
+      next(error);
+      return;
+    }
+    next();
+  };
   const envStreamKey = String(process.env.YOUTUBE_STREAM_KEY || '').trim();
   let autoGoLiveRetryTimer = null;
   const scheduleAutoGoLiveTransition = (delayMs = 0) => {
@@ -7831,6 +7861,7 @@ export function youtubeProxy({
     middlewares.use('/api/youtube/live', liveMiddleware);
     middlewares.use('/api/youtube/live-chat', innerTubeChatMiddleware);
     middlewares.use('/api/youtube/homepage-chat', homepageChatMiddleware);
+    middlewares.use('/api/hermes', ownerLiveChatMiddleware);
     middlewares.use('/api/youtube-view-agent', viewAgentMiddleware);
     middlewares.use('/api/youtube-comment-harness', commentHarnessMiddleware);
     middlewares.use('/api/hermes', hermesBoxChatMiddleware);
@@ -7868,12 +7899,13 @@ export function youtubeProxy({
 function adminConsoleApi() {
   const { version } = createRequire(import.meta.url)('./package.json');
   const replitAuth = sharedReplitAdminAuth();
+  const auth = sharedAdminAuth();
   const middleware = createAdminMiddleware({
     version: version || '0.0.0',
     live: sharedLiveSession(),
     youtubeAuth: sharedYoutubeOAuth(),
     replitAuth,
-    auth: sharedAdminAuth(),
+    auth,
     store: sharedAdminStore(),
     commandRuntime: sharedPublicCommandRuntime(),
     getHermesStatus: () => sharedHermesHarness().status(),
@@ -7883,12 +7915,16 @@ function adminConsoleApi() {
     getGevBinding: sharedGevBinding,
     youtubeTrending: sharedYoutubeTrending(),
   });
+  const screenshotPlayer = createScreenshotPlayerServer({
+    authorizeAdmin: createAdminSessionAuthorizer({ auth, replitAuth }),
+  });
   const gevApi = createGevApiMiddleware({
     auth: sharedAdminAuth(),
     commandRuntime: sharedPublicCommandRuntime(),
     getBinding: sharedGevBinding,
   });
   function install(middlewares) {
+    middlewares.use(screenshotPlayer.middleware);
     middlewares.use('/api/admin', middleware);
     middlewares.use('/api/gev', gevApi);
   }

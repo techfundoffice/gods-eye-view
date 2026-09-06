@@ -1,0 +1,289 @@
+/**
+ * Home-page still-image slideshow, styled like the existing video players.
+ *
+ * @module screenshotPlayer
+ */
+
+import { FLOAT_SIZES, SIZES, normalizeSize } from './homeVideo.js';
+
+export const SCREENSHOT_PLAYER_ROOT_ID = 'gev-screenshot-player';
+export const SCREENSHOT_PLAYER_API = '/api/screenshot-player';
+export const SCREENSHOT_PLAYER_DEFAULT_SIZE = 'md';
+export const SCREENSHOT_PLAYER_STORAGE_KEY = 'gev:screenshot-player:v1';
+export const SCREENSHOT_PLAYER_UPDATED_EVENT = 'gev:screenshot-player-updated';
+export const SCREENSHOT_PLAYER_REFRESH_MS = 2_000;
+
+let mountedController = null;
+
+export function readScreenshotSize(storage = globalThis.localStorage) {
+  try {
+    const raw = JSON.parse(storage?.getItem(SCREENSHOT_PLAYER_STORAGE_KEY) || '{}');
+    if (!raw?.size) return SCREENSHOT_PLAYER_DEFAULT_SIZE;
+    const size = normalizeSize(raw?.size);
+    return FLOAT_SIZES.includes(size) ? size : SCREENSHOT_PLAYER_DEFAULT_SIZE;
+  } catch {
+    return SCREENSHOT_PLAYER_DEFAULT_SIZE;
+  }
+}
+
+export function writeScreenshotSize(size, storage = globalThis.localStorage) {
+  if (!FLOAT_SIZES.includes(size)) return;
+  try {
+    storage?.setItem(SCREENSHOT_PLAYER_STORAGE_KEY, JSON.stringify({ size }));
+  } catch {
+    // Storage can be blocked; sizing still works for the current page.
+  }
+}
+
+export function orderedScreenshotQueue(playlist, currentIndex) {
+  if (!Array.isArray(playlist) || playlist.length < 2 || currentIndex < 0) return [];
+  const queue = [];
+  for (let offset = 1; offset < playlist.length; offset += 1) {
+    queue.push(playlist[(currentIndex + offset) % playlist.length]);
+  }
+  return queue;
+}
+
+export function initScreenshotPlayer(doc = globalThis.document) {
+  const root = doc?.getElementById?.(SCREENSHOT_PLAYER_ROOT_ID);
+  if (!root) return null;
+  const mount = doc.getElementById(`${SCREENSHOT_PLAYER_ROOT_ID}-mount`);
+  if (!mount) return null;
+
+  mountedController?.stop();
+
+  const statusEl = doc.getElementById(`${SCREENSHOT_PLAYER_ROOT_ID}-status`);
+  const nowEl = doc.getElementById(`${SCREENSHOT_PLAYER_ROOT_ID}-now`);
+  const queueEl = doc.getElementById(`${SCREENSHOT_PLAYER_ROOT_ID}-queue`);
+  const sizeButtons = [...root.querySelectorAll('[data-home-video-size]')];
+  const minimizeButton = root.querySelector('[data-home-video-minimize]');
+  const win = doc.defaultView || globalThis;
+  let size = readScreenshotSize(win.localStorage);
+  let previousFloatSize = size;
+  let minimized = false;
+  let playlist = [];
+  let currentIndex = -1;
+  let currentId = '';
+  let secondsPerImage = 8;
+  let slideTimer = 0;
+  let refreshTimer = 0;
+  let activeLayer = 0;
+  let loadSequence = 0;
+  let refreshing = false;
+  let stopped = false;
+
+  const layers = [0, 1].map((index) => {
+    const image = doc.createElement('img');
+    image.className = `gev-screenshot-player-image${index === 0 ? ' is-active' : ''}`;
+    image.alt = '';
+    return image;
+  });
+  mount.replaceChildren(...layers);
+
+  const setStatus = (text, tone = '') => {
+    if (!statusEl) return;
+    statusEl.textContent = text || '';
+    statusEl.dataset.tone = tone;
+  };
+
+  const renderSize = () => {
+    root.dataset.size = size;
+    for (const button of sizeButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.homeVideoSize === size));
+    }
+  };
+
+  const renderMinimized = () => {
+    root.dataset.minimized = String(minimized);
+    if (!minimizeButton) return;
+    minimizeButton.textContent = minimized ? '□' : '—';
+    minimizeButton.setAttribute('aria-expanded', String(!minimized));
+    minimizeButton.setAttribute('title', minimized ? 'Restore screenshot player' : 'Minimize screenshot player');
+    minimizeButton.setAttribute('aria-label', minimized ? 'Restore screenshot player' : 'Minimize screenshot player');
+  };
+
+  const renderDetails = () => {
+    const item = playlist[currentIndex];
+    if (nowEl) {
+      nowEl.textContent = item
+        ? `NOW PLAYING · ${item.title} · ${currentIndex + 1}/${playlist.length}`
+        : '';
+    }
+    if (queueEl) {
+      queueEl.replaceChildren(...orderedScreenshotQueue(playlist, currentIndex).map((entry) => {
+        const row = doc.createElement('li');
+        row.className = 'gev-home-video-queue-item';
+        row.textContent = entry.title;
+        return row;
+      }));
+      queueEl.hidden = playlist.length < 2;
+    }
+    if (!playlist.length) setStatus('NO SCREENSHOTS UPLOADED');
+    else setStatus('');
+  };
+
+  const show = (index, { immediate = false } = {}) => {
+    if (!playlist.length) {
+      currentIndex = -1;
+      currentId = '';
+      loadSequence += 1;
+      for (const layer of layers) {
+        layer.onload = null;
+        layer.removeAttribute('src');
+        layer.classList.remove('is-active');
+      }
+      renderDetails();
+      return;
+    }
+
+    currentIndex = ((index % playlist.length) + playlist.length) % playlist.length;
+    const item = playlist[currentIndex];
+    currentId = item.id;
+    const nextLayer = immediate ? activeLayer : 1 - activeLayer;
+    const image = layers[nextLayer];
+    const sequence = ++loadSequence;
+    image.onload = () => {
+      if (sequence !== loadSequence || stopped) return;
+      layers[activeLayer].classList.remove('is-active');
+      image.classList.add('is-active');
+      activeLayer = nextLayer;
+    };
+    image.alt = item.title;
+    image.src = item.url;
+    if (immediate) {
+      image.classList.add('is-active');
+      layers[1 - nextLayer].classList.remove('is-active');
+    }
+    renderDetails();
+  };
+
+  const scheduleSlides = () => {
+    win.clearInterval(slideTimer);
+    slideTimer = 0;
+    if (playlist.length > 1) {
+      slideTimer = win.setInterval(() => show(currentIndex + 1), secondsPerImage * 1000);
+    }
+  };
+
+  const refresh = async () => {
+    if (refreshing || stopped) return;
+    refreshing = true;
+    try {
+      const response = await win.fetch(SCREENSHOT_PLAYER_API, {
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error(`screenshot-player ${response.status}`);
+      const payload = await response.json();
+      if (stopped) return;
+      const next = Array.isArray(payload?.playlist) ? payload.playlist : [];
+      const oldPlaylist = playlist;
+      const oldCurrentId = currentId;
+      const oldIndex = currentIndex;
+      const nextSeconds = Number(payload?.secondsPerImage) || 8;
+      const changed = next.length !== oldPlaylist.length
+        || next.some((item, index) => item.id !== oldPlaylist[index]?.id || item.title !== oldPlaylist[index]?.title);
+      const appended = next.length > oldPlaylist.length
+        && oldPlaylist.every((item, index) => item.id === next[index]?.id);
+      const timingChanged = nextSeconds !== secondsPerImage;
+      playlist = next;
+      secondsPerImage = nextSeconds;
+
+      if (!playlist.length) {
+        show(-1);
+      } else if (appended) {
+        show(playlist.length - 1, { immediate: oldIndex < 0 });
+      } else if (changed) {
+        const preserved = playlist.findIndex((item) => item.id === oldCurrentId);
+        if (preserved >= 0) {
+          currentIndex = preserved;
+          currentId = oldCurrentId;
+          renderDetails();
+        } else {
+          show(Math.min(Math.max(oldIndex, 0), playlist.length - 1), { immediate: oldIndex < 0 });
+        }
+      } else if (currentIndex < 0) {
+        show(playlist.length - 1, { immediate: true });
+      } else {
+        renderDetails();
+      }
+
+      if (changed || timingChanged) scheduleSlides();
+    } catch {
+      setStatus('SCREENSHOT PLAYLIST UNAVAILABLE', 'warn');
+    } finally {
+      refreshing = false;
+    }
+  };
+
+  const setSize = async (next) => {
+    const wanted = normalizeSize(next);
+    if (!SIZES.includes(wanted)) return;
+    if (wanted === 'lg') {
+      if (typeof root.requestFullscreen !== 'function') {
+        setStatus('This browser does not offer fullscreen here', 'warn');
+        return;
+      }
+      previousFloatSize = FLOAT_SIZES.includes(size) ? size : SCREENSHOT_PLAYER_DEFAULT_SIZE;
+      try {
+        await root.requestFullscreen();
+        size = 'lg';
+      } catch {
+        setStatus('Fullscreen was refused by the browser', 'warn');
+        return;
+      }
+    } else {
+      if (doc.fullscreenElement === root) await doc.exitFullscreen?.().catch(() => {});
+      size = wanted;
+      writeScreenshotSize(size, win.localStorage);
+    }
+    renderSize();
+  };
+
+  const onClick = (event) => {
+    const minimize = event.target.closest?.('[data-home-video-minimize]');
+    if (minimize) {
+      event.preventDefault();
+      minimized = !minimized;
+      renderMinimized();
+      return;
+    }
+    const sizeButton = event.target.closest?.('[data-home-video-size]');
+    if (sizeButton) {
+      event.preventDefault();
+      void setSize(sizeButton.dataset.homeVideoSize);
+    }
+  };
+
+  const onFullscreenChange = () => {
+    if (doc.fullscreenElement === root || size !== 'lg') return;
+    size = previousFloatSize;
+    renderSize();
+  };
+
+  root.addEventListener('click', onClick);
+  doc.addEventListener('fullscreenchange', onFullscreenChange);
+  doc.addEventListener(SCREENSHOT_PLAYER_UPDATED_EVENT, refresh);
+  renderSize();
+  renderMinimized();
+  renderDetails();
+  void refresh();
+  refreshTimer = win.setInterval(refresh, SCREENSHOT_PLAYER_REFRESH_MS);
+
+  const controller = {
+    refresh,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      win.clearInterval(slideTimer);
+      win.clearInterval(refreshTimer);
+      root.removeEventListener('click', onClick);
+      doc.removeEventListener('fullscreenchange', onFullscreenChange);
+      doc.removeEventListener(SCREENSHOT_PLAYER_UPDATED_EVENT, refresh);
+      for (const layer of layers) layer.onload = null;
+      mount.replaceChildren();
+      if (mountedController === controller) mountedController = null;
+    },
+  };
+  mountedController = controller;
+  return controller;
+}
