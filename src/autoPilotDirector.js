@@ -247,6 +247,25 @@ export function createAutoPilotDirector(options = {}) {
   const recentGarnishIds = [];
   const visitLog = [];
   const REMEMBER = 12;
+  const hydrateVisitMemory = () => {
+    try {
+      const raw = globalThis.window?.localStorage?.getItem?.('gev-auto-pilot-visit-log');
+      if (!raw) return;
+      const rows = JSON.parse(raw);
+      if (!Array.isArray(rows)) return;
+      for (const row of rows.slice(-40)) {
+        if (!row || typeof row !== 'object') continue;
+        visitLog.push(row);
+        if (row.cityId) recentCityIds.push(String(row.cityId));
+        if (row.garnishId) recentGarnishIds.push(String(row.garnishId));
+      }
+      while (visitLog.length > 80) visitLog.shift();
+      while (recentCityIds.length > REMEMBER) recentCityIds.shift();
+      while (recentGarnishIds.length > REMEMBER) recentGarnishIds.shift();
+    } catch { /* ignore */ }
+  };
+  hydrateVisitMemory();
+
   const maxEpisodes = Number.isFinite(Number(options.maxEpisodes))
     ? Math.max(1, Number(options.maxEpisodes))
     : Infinity;
