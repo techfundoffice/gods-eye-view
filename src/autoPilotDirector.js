@@ -112,6 +112,7 @@ export const AUTO_PILOT_GARNISHES = Object.freeze([
   Object.freeze({ kind: 'layer', id: 'vessels', tool: 'set_layer_visibility', args: { layerId: 'ais-live-vessels', enabled: true }, line: 'Live vessels — harbor gossip.', traveler: 'Ships carry spice, weather, and plot twists.' }),
   Object.freeze({ kind: 'layer', id: 'earthquakes', tool: 'set_layer_visibility', args: { layerId: 'earthquakes', enabled: true }, line: 'Earthquakes layer — planet pulse.', traveler: 'Weather follower adjacent: the ground has opinions too.' }),
   Object.freeze({ kind: 'layer', id: 'firms', tool: 'set_layer_visibility', args: { layerId: 'local-firms', enabled: true }, line: 'FIRMS heat — fire weather watch.', traveler: 'Smoke plumes are tonight\'s travel advisory.' }),
+  Object.freeze({ kind: 'layer', id: 'radar', tool: 'set_layer_visibility', args: { layerId: 'rainviewer-radar', enabled: true }, line: 'Live RainViewer radar — free precip over the globe.', traveler: 'Green blobs mean pack a jacket; yellow means cancel the picnic.' }),
   Object.freeze({ kind: 'layer', id: 'satellites', tool: 'set_layer_visibility', args: { layerId: 'satellites', enabled: true }, line: 'Satellites on — orbital neighbors.', traveler: 'Look up: we are not alone in the sky.' }),
   Object.freeze({ kind: 'layer', id: 'military', tool: 'set_layer_visibility', args: { layerId: 'military', enabled: true }, line: 'Military air picture — rare ops glance.', traveler: 'God-eye caution tape: brief look only.' }),
   Object.freeze({ kind: 'preset', id: 'space-missions', tool: 'run_view_preset', args: { preset: '/space-missions' }, line: 'Space missions board.', traveler: 'From street food to orbital tracks in one cut.' }),
@@ -123,13 +124,327 @@ export const AUTO_PILOT_GARNISHES = Object.freeze([
 ]);
 
 
+
+/** WMO weathercode → short traveler label (Open-Meteo). */
+export const OPEN_METEO_CODE_LABELS = Object.freeze({
+  0: 'clear skies',
+  1: 'mainly clear',
+  2: 'partly cloudy',
+  3: 'overcast',
+  45: 'fog',
+  48: 'rime fog',
+  51: 'light drizzle',
+  53: 'drizzle',
+  55: 'heavy drizzle',
+  61: 'light rain',
+  63: 'rain',
+  65: 'heavy rain',
+  71: 'light snow',
+  73: 'snow',
+  75: 'heavy snow',
+  80: 'rain showers',
+  81: 'rain showers',
+  82: 'violent rain showers',
+  95: 'thunderstorms',
+  96: 'thunderstorms with hail',
+  99: 'severe thunderstorms',
+});
+
+/**
+ * Fetch live weather for a lat/lon from Open-Meteo (free, no API key).
+ * @param {{latitude?: number, longitude?: number, label?: string}} place
+ * @param {{fetchImpl?: typeof fetch, timeoutMs?: number}} [opts]
+ * @returns {Promise<{ok: boolean, line?: string, error?: string, tempC?: number, windKmh?: number, code?: number}>}
+ */
+
+/** WMO codes with precip / thunder — turn RainViewer radar on for the desk. */
+export function isPrecipWeatherCode(code) {
+  const c = Number(code);
+  if (!Number.isFinite(c)) return false;
+  return (c >= 51 && c <= 67)
+    || (c >= 71 && c <= 77)
+    || (c >= 80 && c <= 82)
+    || (c >= 85 && c <= 86)
+    || (c >= 95 && c <= 99);
+}
+
+export const __gevWxCache = new Map();
+const GEV_WX_CACHE_TTL_MS = 45 * 60 * 1000;
+
+function __gevWxCacheKey(lat, lon) {
+  return `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`;
+}
+
+function __gevWxCacheGet(lat, lon) {
+  const key = __gevWxCacheKey(lat, lon);
+  const hit = __gevWxCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > GEV_WX_CACHE_TTL_MS) {
+    __gevWxCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function __gevWxCacheSet(lat, lon, value) {
+  __gevWxCache.set(__gevWxCacheKey(lat, lon), { at: Date.now(), value });
+  try {
+    const pack = { at: Date.now(), value };
+    globalThis.window?.sessionStorage?.setItem?.(
+      `gev-wx:${__gevWxCacheKey(lat, lon)}`,
+      JSON.stringify(pack),
+    );
+  } catch { /* ignore */ }
+}
+
+function __gevWxCacheGetSession(lat, lon) {
+  try {
+    const raw = globalThis.window?.sessionStorage?.getItem?.(`gev-wx:${__gevWxCacheKey(lat, lon)}`);
+    if (!raw) return null;
+    const pack = JSON.parse(raw);
+    if (!pack || Date.now() - Number(pack.at || 0) > GEV_WX_CACHE_TTL_MS) return null;
+    return pack.value || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Map wttr.in / WorldWeatherOnline codes toward Open-Meteo-ish precip band. */
+function __gevWttrToApproxWmo(code, desc) {
+  const c = Number(code);
+  const d = String(desc || '').toLowerCase();
+  if (d.includes('thunder') || d.includes('storm')) return 95;
+  if (d.includes('snow') || d.includes('blizzard') || d.includes('sleet')) return 71;
+  if (d.includes('rain') || d.includes('drizzle') || d.includes('shower')) return 61;
+  if (Number.isFinite(c)) {
+    if (c >= 200 && c < 300) return 95;
+    if (c >= 300 && c < 400) return 51;
+    if (c >= 500 && c < 600) return 61;
+    if (c >= 600 && c < 700) return 71;
+  }
+  return 2;
+}
+
+async function __gevFetchWithTimeout(fetchImpl, url, timeoutMs, headers = {}) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? globalThis.setTimeout?.(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await fetchImpl(url, {
+      method: 'GET',
+      signal: ctrl?.signal,
+      headers: { Accept: 'application/json', ...headers },
+    });
+  } finally {
+    if (timer) globalThis.clearTimeout?.(timer);
+  }
+}
+
+async function fetchOpenMeteoWeather(place, opts = {}) {
+  const lat = Number(place?.latitude);
+  const lon = Number(place?.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    return { ok: false, error: 'no-coords' };
+  }
+  const cached = __gevWxCacheGet(lat, lon) || __gevWxCacheGetSession(lat, lon);
+  if (cached?.ok) return cached;
+
+  const fetchImpl = opts.fetchImpl || globalThis.fetch;
+  if (typeof fetchImpl !== 'function') {
+    return { ok: false, error: 'no-fetch' };
+  }
+  const timeoutMs = Math.max(2000, Number(opts.timeoutMs) || 8000);
+  const placeName = place.label || place.query || 'here';
+
+  const finish = (value) => {
+    if (value?.ok) __gevWxCacheSet(lat, lon, value);
+    return value;
+  };
+
+  // 1) Open-Meteo (free). Shared Replit egress often 429s — fall through.
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&temperature_unit=celsius&wind_speed_unit=kmh`;
+    const res = await __gevFetchWithTimeout(fetchImpl, url, timeoutMs);
+    if (res?.ok) {
+      const data = await res.json();
+      if (!(data && data.error)) {
+        const cur = data?.current || {};
+        const tempC = Number(cur.temperature_2m);
+        const windKmh = Number(cur.wind_speed_10m);
+        const humidity = Number(cur.relative_humidity_2m);
+        const code = Number(cur.weather_code);
+        const label = OPEN_METEO_CODE_LABELS[code] || 'mixed conditions';
+        const tempBit = Number.isFinite(tempC) ? `${Math.round(tempC)}°C` : '';
+        const windBit = Number.isFinite(windKmh) ? `${Math.round(windKmh)} km/h wind` : '';
+        const humidBit = Number.isFinite(humidity) ? `${Math.round(humidity)}% humidity` : '';
+        const bits = [tempBit, label, windBit, humidBit].filter(Boolean);
+        const line = bits.length
+          ? `Live weather in ${placeName}: ${bits.join(', ')}.`
+          : `Live weather in ${placeName}: checking the sky…`;
+        return finish({ ok: true, line, tempC, windKmh, humidity, code, label, source: 'open-meteo' });
+      }
+    }
+  } catch { /* fall through */ }
+
+  // 2) wttr.in fallback (no key) — keeps the Fox Weather desk alive on 429.
+  try {
+    const q = place.query || place.label || `${lat},${lon}`;
+    const url = `https://wttr.in/${encodeURIComponent(String(q))}?format=j1`;
+    const res = await __gevFetchWithTimeout(fetchImpl, url, timeoutMs, {
+      'User-Agent': 'gods-eye-view-autopilot/1.0',
+    });
+    if (res?.ok) {
+      const data = await res.json();
+      const cur = data?.current_condition?.[0] || {};
+      const tempC = Number(cur.temp_C);
+      const windKmh = Number(cur.windspeedKmph);
+      const humidity = Number(cur.humidity);
+      const desc = cur?.weatherDesc?.[0]?.value || '';
+      const code = __gevWttrToApproxWmo(cur.weatherCode, desc);
+      const label = desc || OPEN_METEO_CODE_LABELS[code] || 'mixed conditions';
+      const tempBit = Number.isFinite(tempC) ? `${Math.round(tempC)}°C` : '';
+      const windBit = Number.isFinite(windKmh) ? `${Math.round(windKmh)} km/h wind` : '';
+      const humidBit = Number.isFinite(humidity) ? `${Math.round(humidity)}% humidity` : '';
+      const bits = [tempBit, String(label).toLowerCase(), windBit, humidBit].filter(Boolean);
+      const line = bits.length
+        ? `Live weather in ${placeName}: ${bits.join(', ')}.`
+        : `Live weather in ${placeName}: checking the sky…`;
+      return finish({ ok: true, line, tempC, windKmh, humidity, code, label, source: 'wttr' });
+    }
+  } catch { /* fall through */ }
+
+  // Lat/lon wttr retry if named query failed
+  try {
+    const url = `https://wttr.in/${lat},${lon}?format=j1`;
+    const res = await __gevFetchWithTimeout(fetchImpl, url, timeoutMs, {
+      'User-Agent': 'gods-eye-view-autopilot/1.0',
+    });
+    if (res?.ok) {
+      const data = await res.json();
+      const cur = data?.current_condition?.[0] || {};
+      const tempC = Number(cur.temp_C);
+      const windKmh = Number(cur.windspeedKmph);
+      const humidity = Number(cur.humidity);
+      const desc = cur?.weatherDesc?.[0]?.value || '';
+      const code = __gevWttrToApproxWmo(cur.weatherCode, desc);
+      const label = desc || OPEN_METEO_CODE_LABELS[code] || 'mixed conditions';
+      const tempBit = Number.isFinite(tempC) ? `${Math.round(tempC)}°C` : '';
+      const windBit = Number.isFinite(windKmh) ? `${Math.round(windKmh)} km/h wind` : '';
+      const humidBit = Number.isFinite(humidity) ? `${Math.round(humidity)}% humidity` : '';
+      const bits = [tempBit, String(label).toLowerCase(), windBit, humidBit].filter(Boolean);
+      const line = bits.length
+        ? `Live weather in ${placeName}: ${bits.join(', ')}.`
+        : `Live weather in ${placeName}: checking the sky…`;
+      return finish({ ok: true, line, tempC, windKmh, humidity, code, label, source: 'wttr-ll' });
+    }
+  } catch { /* ignore */ }
+
+  return { ok: false, error: 'weather-all-sources-failed' };
+}
+
+
+
+/**
+ * Parse a chat/YouTube line into a weather-city request.
+ * Examples: "weather in Tokyo", "what's the weather in Lagos", "WEATHER Paris"
+ * @param {string} value
+ * @returns {{query: string, raw: string}|null}
+ */
+export function parseWeatherCityRequest(value) {
+  const raw = String(value || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return null;
+  const patterns = [
+    /\bweather\s+(?:in|for|at)\s+(.+)$/i,
+    /\b(?:what(?:'s| is)|how(?:'s| is))\s+(?:the\s+)?weather\s+(?:in|for|at)\s+(.+)$/i,
+    /\bforecast\s+(?:in|for|at)\s+(.+)$/i,
+    /^weather\s*[:\-]\s*(.+)$/i,
+  ];
+  for (const re of patterns) {
+    const m = raw.match(re);
+    if (!m) continue;
+    let query = String(m[1] || '').trim().replace(/[?!.,]+$/g, '').trim();
+    // strip trailing CTA junk
+    query = query.replace(/\b(please|now|asap|thanks|thx)\b/gi, '').trim();
+    if (query.length < 2 || query.length > 80) return null;
+    return { query, raw };
+  }
+  return null;
+}
+
+/**
+ * Resolve a free-form place name via Open-Meteo geocoding (no key).
+ * Falls back to seed-city label match.
+ */
+export async function resolveWeatherPlace(query, opts = {}) {
+  const q = String(query || '').trim();
+  if (!q) return null;
+  const seeds = opts.cities || AUTO_PILOT_SEED_CITIES;
+  const lower = q.toLowerCase();
+  const hit = seeds.find((c) =>
+    c.label.toLowerCase() === lower
+    || c.query.toLowerCase() === lower
+    || c.id === lower
+    || c.label.toLowerCase().includes(lower)
+    || lower.includes(c.label.toLowerCase())
+  );
+  if (hit) {
+    return {
+      id: `wx-${hit.id}`,
+      label: hit.label,
+      query: hit.query,
+      streetQuery: hit.streetQuery || hit.query,
+      latitude: hit.latitude,
+      longitude: hit.longitude,
+      vibe: hit.vibe || 'viewer weather request',
+      fromChat: true,
+    };
+  }
+  const fetchImpl = opts.fetchImpl || globalThis.fetch;
+  if (typeof fetchImpl !== 'function') return null;
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=en&format=json`;
+  try {
+    const res = await fetchImpl(url, { headers: { Accept: 'application/json' } });
+    if (!res?.ok) return null;
+    const data = await res.json();
+    const row = (data?.results || [])[0];
+    if (!row) return null;
+    const label = [row.name, row.admin1, row.country].filter(Boolean).join(', ');
+    return {
+      id: `wx-${row.id || `${row.latitude},${row.longitude}`}`,
+      label: label || q,
+      query: label || q,
+      streetQuery: label || q,
+      latitude: Number(row.latitude),
+      longitude: Number(row.longitude),
+      vibe: 'viewer weather request',
+      fromChat: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+
 const ENGAGE_QUESTIONS = Object.freeze([
-  (city) => `Chat — where should this globetrotter hop after ${city}?`,
-  (city) => `Still hungry for ${city}? Drop a city, a food, or a weather dare.`,
-  (city) => `Vote the next continent after ${city}. Wrong answers only welcome.`,
-  (city) => `Weather check complete over ${city}. Name the next landing.`,
-  (city) => `If this were your food-travel episode, where after ${city}?`,
+  (city) => `Comment a city if you want live weather next — we just checked ${city}.`,
+  (city) => `Where should we pull the weather after ${city}? Drop a place in chat.`,
+  (city) => `Weather desk is open. Comment any city on Earth after ${city}.`,
+  (city) => `Fox-style weather hop: comment a city and we fly the forecast.`,
+  (city) => `Still over ${city}. Comment WEATHER + a city name for the next stop.`,
 ]);
+
+/** YouTube growth + weather-desk CTAs — like / subscribe / comment a city for weather. */
+export const AUTO_PILOT_YT_CTAS = Object.freeze([
+  (city) => `Want live weather somewhere else? Comment the city — we fly it 24/7.`,
+  (city) => `Like if ${city}'s forecast slapped. Subscribe + comment your city for weather.`,
+  (city) => `Comment: weather in <city>. Cloudy takes you there with live Open-Meteo.`,
+  (city) => `Subscribe for all-day Earth weather. Comment your hometown under ${city}.`,
+  (city) => `Smash like for ${city}. Comment another city if you need the weather now.`,
+  (city) => `24/7 weather desk: comment a city name. We land + read the sky.`,
+  (city) => `Comment your city for a live weather check — next hop after ${city}.`,
+  (city) => `Like + subscribe if this beats staring at a weather map. Comment where next.`,
+]);
+
+
 
 /** Live-show beat (~4–5 min including camera travel). Tests inject shorter values. */
 export const AUTO_PILOT_TIMINGS = Object.freeze({
@@ -169,12 +484,18 @@ export function parseAutoPilotIntent(value) {
  * @param {{cities?: object[], garnishes?: object[], hooks?: object[]}} [lists]
  * @returns {{index: number, city: object, garnish: object, hook: object, reset: 'default-view'|'gods-eye-view', question: string}}
  */
-export function pickAvoiding(list, recentIds = [], rand = Math.random) {
+export function pickAvoiding(list, recentIds = [], rand = Math.random, preferUnusedIds = null) {
   const items = Array.isArray(list) ? list : [];
   if (!items.length) return null;
   const recent = new Set((recentIds || []).filter(Boolean));
-  const fresh = items.filter((item) => !recent.has(item.id));
-  const pool = fresh.length ? fresh : items;
+  let base = items;
+  if (Array.isArray(preferUnusedIds) && preferUnusedIds.length) {
+    const used = new Set(preferUnusedIds.filter(Boolean));
+    const never = items.filter((item) => item && item.id && !used.has(item.id));
+    if (never.length) base = never;
+  }
+  const fresh = base.filter((item) => !recent.has(item.id));
+  const pool = fresh.length ? fresh : base;
   const idx = Math.floor(rand() * pool.length) % pool.length;
   return pool[Math.max(0, idx)];
 }
@@ -191,11 +512,12 @@ export function planEpisode(index, lists = {}) {
   const rand = typeof lists.rand === 'function' ? lists.rand : Math.random;
   const i = Math.max(0, Number(index) || 0);
   const city = pickAvoiding(cities, lists.recentCityIds || [], rand) || cities[0];
-  const garnish = pickAvoiding(garnishes, lists.recentGarnishIds || [], rand) || garnishes[0];
+  const garnish = pickAvoiding(garnishes, lists.recentGarnishIds || [], rand, lists.usedGarnishIds || null) || garnishes[0];
   const hook = hooks[Math.floor(rand() * hooks.length) % hooks.length];
   const reset = rand() < 0.5 ? 'default-view' : 'gods-eye-view';
   const question = ENGAGE_QUESTIONS[Math.floor(rand() * ENGAGE_QUESTIONS.length) % ENGAGE_QUESTIONS.length](city.label);
-  return { index: i, city, garnish, hook, reset, question };
+  const cta = AUTO_PILOT_YT_CTAS[Math.floor(rand() * AUTO_PILOT_YT_CTAS.length) % AUTO_PILOT_YT_CTAS.length](city.label);
+  return { index: i, city, garnish, hook, reset, question, cta };
 }
 
 /**
@@ -246,6 +568,9 @@ export function createAutoPilotDirector(options = {}) {
   const recentCityIds = [];
   const recentGarnishIds = [];
   const visitLog = [];
+  const weatherQueue = [];
+  let cctvKnownDead = false;
+  let cctvNapAnnounced = false;
   const REMEMBER = 12;
   const hydrateVisitMemory = () => {
     try {
@@ -309,9 +634,21 @@ export function createAutoPilotDirector(options = {}) {
       const call = runner(name, args);
       // fly_to_location waitForArrival can hang forever if Cesium never settles.
       if (name === 'fly_to_location') {
-        return await withTimeout(call, 22000, name);
+        // Globe-crossing hops (e.g. Vancouver→Mumbai) often need >42s to arrive.
+        // Soft-lock overs still leave Cesium en route; give street pass more runway.
+        return await withTimeout(call, 56000, name);
       }
-      return await call;
+      // Street Traffic / Overpass (and other layers) can block enable forever on
+      // "REFRESHING LIVE DATA" — never let a garnish freeze the traveler loop.
+      if (name === 'set_layer_visibility') {
+        const layerId = String(args?.layerId || '');
+        const ms = layerId === 'traffic' ? 8000 : 12000;
+        return await withTimeout(call, ms, name);
+      }
+      if (name === 'control_cctv' || name === 'control_radio' || name === 'control_scene') {
+        return await withTimeout(call, 12000, name);
+      }
+      return await withTimeout(call, 15000, name);
     } catch (error) {
       return { ok: false, error: error?.message || `${name} failed` };
     }
@@ -321,6 +658,36 @@ export function createAutoPilotDirector(options = {}) {
     const wait = Math.max(0, Number(ms) || 0);
     if (!wait || !alive(gen)) return;
     await sleepFn(wait);
+  };
+
+  const lockDistanceKm = (result, city) => {
+    const lat1 = Number(result?.latitude);
+    const lon1 = Number(result?.longitude);
+    const lat2 = Number(city?.latitude);
+    const lon2 = Number(city?.longitude);
+    if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return null;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2
+      + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+
+  const flyLocked = (result, city, maxKm = 750) => {
+    if (!result || result.ok === false) return false;
+    if (result.timedOut) return false;
+    // fly_to_location with waitForArrival:false echoes request lat/lon immediately.
+    // Trust lock only when the runner reports arrived (or omits the field after a wait).
+    if (result.arrived === false) return false;
+    const d = lockDistanceKm(result, city);
+    if (d == null) {
+      const label = String(result.label || '').toLowerCase();
+      const cityLabel = String(city?.label || city?.query || '').toLowerCase();
+      const key = cityLabel.split(',')[0].trim();
+      return !!key && label.includes(key);
+    }
+    return d <= maxKm;
   };
 
   const showStreet = (result, fallback) => {
@@ -372,7 +739,40 @@ export function createAutoPilotDirector(options = {}) {
     await clearGarnish(previousGarnish);
     previousGarnish = null;
     if (!garnish) return;
+    // CCTV nearest needs the layer enabled first; enable alone can still report enabled:false.
+    if (garnish.kind === 'cctv') {
+      if (cctvKnownDead) {
+        previousGarnish = garnish;
+        return { ok: false, error: 'cctv-unavailable', cameraCount: 0 };
+      }
+      const en = await runTool('control_cctv', { action: 'enable' });
+      if (en?.enabled !== true) {
+        cctvKnownDead = true;
+        previousGarnish = garnish;
+        return en || { ok: false, error: 'cctv-enable-failed', cameraCount: 0 };
+      }
+      const result = await runTool('control_cctv', { action: 'nearest' });
+      previousGarnish = garnish;
+      return result;
+    }
+    // Traffic Overpass can sit on REFRESHING LIVE DATA for minutes — soft-enable.
+    if (garnish.kind === 'layer' && garnish.args?.layerId === 'traffic') {
+      const result = await runTool('set_layer_visibility', { layerId: 'traffic', enabled: true });
+      previousGarnish = garnish;
+      if (result?.timedOut) {
+        bubble('Street traffic is still warming — we keep moving.');
+      }
+      return result;
+    }
     const result = await runTool(garnish.tool, garnish.args);
+    // Radio enable leaves stationId null / audio stopped — pick a station and play.
+    if (garnish.kind === 'radio' && result?.ok !== false) {
+      if (!result?.stationId || result?.audioState === 'stopped') {
+        const next = await runTool('control_radio', { action: 'next' });
+        previousGarnish = garnish;
+        return next || result;
+      }
+    }
     previousGarnish = garnish;
     return result;
   };
@@ -393,14 +793,14 @@ export function createAutoPilotDirector(options = {}) {
       return;
     }
     const hookArgs = (Number.isFinite(Number(hook.latitude)) && Number.isFinite(Number(hook.longitude)))
-      ? { latitude: Number(hook.latitude), longitude: Number(hook.longitude), viewMode: 'close', waitForArrival: false }
-      : { query: hook.query, viewMode: 'close', waitForArrival: false };
+      ? { latitude: Number(hook.latitude), longitude: Number(hook.longitude), viewMode: 'close', waitForArrival: true }
+      : { query: hook.query, viewMode: 'close', waitForArrival: true };
     let fly = await runTool('fly_to_location', hookArgs);
     if (fly?.ok === false && hookArgs.query && !(Number.isFinite(Number(hook.latitude)) && Number.isFinite(Number(hook.longitude)))) {
       fly = fly; // keep
     } else if (fly?.ok === false && Number.isFinite(Number(hook.latitude)) && Number.isFinite(Number(hook.longitude)) && hookArgs.query) {
       fly = await runTool('fly_to_location', {
-        latitude: Number(hook.latitude), longitude: Number(hook.longitude), viewMode: 'close', waitForArrival: false,
+        latitude: Number(hook.latitude), longitude: Number(hook.longitude), viewMode: 'close', waitForArrival: true,
       });
     }
     if (!alive(gen)) return;
@@ -422,79 +822,174 @@ export function createAutoPilotDirector(options = {}) {
     const vibe = plan.city.vibe ? ` — ${plan.city.vibe}` : '';
     bubble(`Next stop: ${plan.city.label}${vibe}.`);
     const hasCoords = Number.isFinite(Number(plan.city.latitude)) && Number.isFinite(Number(plan.city.longitude));
-    // Prefer lat/lon for seed cities — geocode/deferred nav was returning ok:false for every stop.
+    // Wait for arrival so chat does not narrate over the previous city (Jakarta stuck while
+    // Rio/Athens bubbles). 28s tool timeout still prevents forever hangs.
     let overview = hasCoords
       ? await runTool('fly_to_location', {
           latitude: Number(plan.city.latitude),
           longitude: Number(plan.city.longitude),
           viewMode: 'overview',
-          waitForArrival: false,
+          waitForArrival: true,
         })
       : await runTool('fly_to_location', {
           query: plan.city.query,
           viewMode: 'overview',
-          waitForArrival: false,
+          waitForArrival: true,
         });
     if (!alive(gen)) return;
-    if (overview?.ok === false && hasCoords) {
-      // Retry once without arrival wait in case complete-callback races.
+    if (!flyLocked(overview, plan.city) && hasCoords) {
+      // Let a timed-out flight finish settling, then one hard retry.
+      if (overview?.timedOut) await pause(gen, 5000);
       overview = await runTool('fly_to_location', {
         latitude: Number(plan.city.latitude),
         longitude: Number(plan.city.longitude),
         viewMode: 'overview',
-        waitForArrival: false,
+        waitForArrival: true,
       });
     }
     if (!alive(gen)) return;
-    if (overview?.ok === false && plan.city.query) {
+    if (!flyLocked(overview, plan.city) && plan.city.query) {
       overview = await runTool('fly_to_location', {
         query: plan.city.query,
         viewMode: 'overview',
-        waitForArrival: false,
+        waitForArrival: true,
       });
     }
     if (!alive(gen)) return;
-    if (overview?.ok === false) {
-      bubble(`Could not lock ${plan.city.label} — skipping ahead.`);
-      return;
+    if (!flyLocked(overview, plan.city)) {
+      // Seed-coord flights can race the tool timeout while Cesium is still en route
+      // (esp. intercontinental). Prefer soft-hold over burning the city + skip.
+      if (hasCoords) {
+        bubble(`Still settling over ${plan.city.label} — holding the overview.`);
+        overview = {
+          ok: true,
+          softLock: true,
+          latitude: Number(plan.city.latitude),
+          longitude: Number(plan.city.longitude),
+          label: plan.city.label,
+          arrived: true,
+        };
+        // Nudge Cesium toward seed without awaiting arrival (prior wait already timed out).
+        await runTool('fly_to_location', {
+          latitude: Number(plan.city.latitude),
+          longitude: Number(plan.city.longitude),
+          viewMode: 'overview',
+          waitForArrival: false,
+        });
+        await pause(gen, 10000);
+      } else {
+        bubble(`Could not lock ${plan.city.label} — skipping ahead.`);
+        return false;
+      }
     }
+    const overviewSoft = overview?.softLock === true;
     await pause(gen, timings.cityHoldMs);
     if (!alive(gen)) return;
 
-    // Prefer seed lat/lon for street pass too — query geocode often locks wrong/fails.
+    // Live Open-Meteo weather for this stop (free public API, no key).
+    let stormRadarOn = false;
+    try {
+      const wx = await fetchOpenMeteoWeather(plan.city);
+      if (alive(gen) && wx?.ok && wx.line) bubble(wx.line);
+      else if (alive(gen) && wx && !wx.ok) {
+        bubble(`Weather feed hiccup over ${plan.city.label} — flying on vibes.`);
+      }
+      if (alive(gen) && wx?.ok && isPrecipWeatherCode(wx.code)) {
+        const radar = await runTool('set_layer_visibility', {
+          layerId: 'rainviewer-radar',
+          enabled: true,
+        });
+        if (radar?.ok !== false) {
+          stormRadarOn = true;
+          bubble(`RainViewer live radar on — precip showing over ${plan.city.label}.`);
+        }
+      }
+    } catch { /* ignore */ }
+    if (!alive(gen)) return;
+
+    // Prefer seed lat/lon for street pass; wait for arrival so shoes match the HUD.
     let street = hasCoords
       ? await runTool('fly_to_location', {
           latitude: Number(plan.city.latitude),
           longitude: Number(plan.city.longitude),
           viewMode: 'close',
-          waitForArrival: false,
+          waitForArrival: true,
         })
       : await runTool('fly_to_location', {
           query: plan.city.streetQuery || plan.city.query,
           viewMode: 'close',
-          waitForArrival: false,
+          waitForArrival: true,
         });
-    if (street?.ok === false && (plan.city.streetQuery || plan.city.query)) {
+    if (!flyLocked(street, plan.city) && (plan.city.streetQuery || plan.city.query)) {
+      if (street?.timedOut) await pause(gen, 3000);
       street = await runTool('fly_to_location', {
         query: plan.city.streetQuery || plan.city.query,
         viewMode: 'close',
-        waitForArrival: false,
+        waitForArrival: true,
       });
     }
-    if (street?.ok === false && hasCoords) {
+    if (!flyLocked(street, plan.city) && hasCoords) {
+      if (overviewSoft) await pause(gen, 6000);
       street = await runTool('fly_to_location', {
+        latitude: Number(plan.city.latitude),
+        longitude: Number(plan.city.longitude),
+        viewMode: 'close',
+        waitForArrival: true,
+      });
+    }
+    // After a soft-lock overview, arrival waits often still fail — pin street thumbs
+    // from seed coords and kick a non-blocking close fly so the show keeps shoes.
+    if (!flyLocked(street, plan.city) && hasCoords && (overviewSoft || street?.ok === false || street?.timedOut)) {
+      await runTool('fly_to_location', {
         latitude: Number(plan.city.latitude),
         longitude: Number(plan.city.longitude),
         viewMode: 'close',
         waitForArrival: false,
       });
+      street = {
+        ok: true,
+        softLock: true,
+        latitude: Number(plan.city.latitude),
+        longitude: Number(plan.city.longitude),
+        label: plan.city.label,
+      };
     }
     if (!alive(gen)) return;
     showStreet(street, plan.city);
-    bubble(`Street-level in ${plan.city.label}. Shoes on the ground.`);
+    if (flyLocked(street, plan.city) || street?.ok !== false) {
+      if (street?.softLock) {
+        bubble(`Street thumbs over ${plan.city.label} — camera catching up.`);
+      } else {
+        bubble(`Street-level in ${plan.city.label}. Shoes on the ground.`);
+      }
+    } else {
+      bubble(`Street pass soft-miss over ${plan.city.label} — holding the overview.`);
+    }
+    if (plan.index % 2 === 1) {
+      bubble(`Quick hit: like if ${plan.city.label} looks worth the trip — comment your take.`);
+    }
 
-    const cctv = await runTool('control_cctv', { action: 'nearest' });
-    if (alive(gen)) skipEmpty(cctv, plan.city.label);
+    // Street cam snack: enable then nearest. If the layer will not arm, say so once per session.
+    if (!cctvKnownDead) {
+      const cctvEn = await runTool('control_cctv', { action: 'enable' });
+      let cctv = cctvEn;
+      if (cctvEn?.enabled === true) {
+        cctv = await runTool('control_cctv', { action: 'nearest' });
+      } else {
+        cctvKnownDead = true;
+      }
+      if (alive(gen)) {
+        if (isEmptyOrFallbackResult(cctv) || cctvEn?.enabled !== true) {
+          cctvKnownDead = true;
+          if (!cctvNapAnnounced) {
+            skipEmpty(cctv, plan.city.label);
+            cctvNapAnnounced = true;
+          }
+        } else {
+          bubble(`Live street cam locked in ${plan.city.label}.`);
+        }
+      }
+    }
     await pause(gen, timings.streetHoldMs);
     if (!alive(gen)) return;
 
@@ -502,6 +997,17 @@ export function createAutoPilotDirector(options = {}) {
     if (!alive(gen)) return;
     if (plan.garnish.kind === 'layer' && isEmptyOrFallbackResult(garnishResult)) {
       bubble(`Traffic is a ghost town over ${plan.city.label} — one garnish was enough.`);
+    } else if (plan.garnish.kind === 'cctv' && isEmptyOrFallbackResult(garnishResult)) {
+      if (!cctvNapAnnounced) {
+        skipEmpty(garnishResult, plan.city.label);
+        cctvNapAnnounced = true;
+      } else {
+        bubble(`Skipping empty cams in ${plan.city.label} — street view carries this beat.`);
+      }
+    } else if (plan.garnish.kind === 'radio' && garnishResult?.stationId) {
+      bubble(plan.garnish.traveler || plan.garnish.line);
+    } else if (plan.garnish.kind === 'radio') {
+      bubble(`Radio dial is quiet over ${plan.city.label} — we keep walking.`);
     } else {
       bubble(plan.garnish.traveler || plan.garnish.line);
     }
@@ -509,11 +1015,22 @@ export function createAutoPilotDirector(options = {}) {
     if (!alive(gen)) return;
 
     bubble(plan.question);
-    await pause(gen, timings.engageMs);
+    await pause(gen, Math.max(8_000, Math.floor(timings.engageMs * 0.55)));
     if (!alive(gen)) return;
+
+    // Explicit YouTube growth ask — like / subscribe / comment about this stop.
+    if (plan.cta) {
+      bubble(plan.cta);
+      await pause(gen, Math.max(10_000, Math.floor(timings.engageMs * 0.7)));
+      if (!alive(gen)) return;
+    }
 
     await clearGarnish(previousGarnish);
     previousGarnish = null;
+    if (stormRadarOn) {
+      await runTool('set_layer_visibility', { layerId: 'rainviewer-radar', enabled: false });
+      stormRadarOn = false;
+    }
     if (plan.reset === 'gods-eye-view') {
       await runTool('zoom_to_globe', {});
       bubble('Back to the whole Earth.');
@@ -522,6 +1039,7 @@ export function createAutoPilotDirector(options = {}) {
       bubble('Default view. Next city incoming.');
     }
     await pause(gen, timings.orbitFillerMs);
+    return true;
   };
 
   const remember = (arr, id) => {
@@ -555,13 +1073,33 @@ export function createAutoPilotDirector(options = {}) {
   const loop = async (gen) => {
     try {
       while (alive(gen) && episode < maxEpisodes) {
-        const plan = planEpisode(episode, {
+        let plan = planEpisode(episode, {
           recentCityIds: [...recentCityIds],
           recentGarnishIds: [...recentGarnishIds],
+          usedGarnishIds: visitLog.map((row) => row && row.garnishId).filter(Boolean),
         });
-        await runEpisode(gen, plan);
+        // Viewer weather desk: honor chat/YouTube city requests first.
+        if (weatherQueue.length) {
+          const req = weatherQueue.shift();
+          if (req?.city) {
+            plan = {
+              ...plan,
+              city: req.city,
+              question: `You asked for weather in ${req.city.label}. Comment another city anytime.`,
+              cta: `Like + subscribe for 24/7 Earth weather. Comment the next city.`,
+              fromWeatherRequest: true,
+              requester: req.author || '',
+            };
+            bubble(
+              req.author
+                ? `@${req.author} asked for weather in ${req.city.label} — taking us there.`
+                : `Chat asked for weather in ${req.city.label} — taking us there.`,
+            );
+          }
+        }
+        const locked = await runEpisode(gen, plan);
         if (!alive(gen)) break;
-        recordVisit(plan);
+        if (locked) recordVisit(plan);
         episode += 1;
       }
     } finally {
@@ -577,6 +1115,9 @@ export function createAutoPilotDirector(options = {}) {
     }
     running = true;
     generation += 1;
+    // Retry CCTV each new show in case catalog/layer came back.
+    cctvKnownDead = false;
+    cctvNapAnnounced = false;
     const gen = generation;
     bubble(AUTO_PILOT_ON_REPLY);
     loopPromise = loop(gen);
@@ -597,12 +1138,43 @@ export function createAutoPilotDirector(options = {}) {
     };
   };
 
+  const enqueueWeatherRequest = async (textValue, meta = {}) => {
+    const parsed = parseWeatherCityRequest(textValue);
+    if (!parsed) return { ok: false, error: 'not-a-weather-request' };
+    const city = await resolveWeatherPlace(parsed.query);
+    if (!city || !Number.isFinite(city.latitude)) {
+      bubble(`Could not find weather coords for "${parsed.query}". Try another city name.`);
+      return { ok: false, error: 'geocode-failed', query: parsed.query };
+    }
+    weatherQueue.push({
+      city,
+      author: String(meta.author || '').slice(0, 40),
+      raw: parsed.raw,
+      at: Date.now(),
+    });
+    bubble(
+      meta.author
+        ? `Queued weather hop for @${String(meta.author).slice(0, 40)} → ${city.label}.`
+        : `Queued weather hop → ${city.label}. Coming up.`,
+    );
+    return { ok: true, city, queueLength: weatherQueue.length };
+  };
+
   return {
     start,
     stop,
     isRunning: () => running,
-    getState: () => ({ running, episode, generation, recentCityIds: [...recentCityIds], recentGarnishIds: [...recentGarnishIds], visitLog: visitLog.slice(-20) }),
+    getState: () => ({
+      running,
+      episode,
+      generation,
+      recentCityIds: [...recentCityIds],
+      recentGarnishIds: [...recentGarnishIds],
+      visitLog: visitLog.slice(-20),
+      weatherQueueLength: weatherQueue.length,
+    }),
     configure,
+    enqueueWeatherRequest,
     waitForIdle: () => loopPromise || Promise.resolve(),
   };
 }

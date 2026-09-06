@@ -44,7 +44,7 @@ const SCHEMAS = {
   adjust_camera_zoom: object({ direction: enumeration('in', 'out'), amount: enumeration('little', 'medium', 'lot') }, { required: ['direction', 'amount'] }),
   zoom_to_globe: object(),
   set_layer_visibility: object({
-    layerId: enumeration('flights', 'military', 'earthquakes', 'natural-hazards', 'satellites', 'rocket-launches', 'traffic', 'cctv', 'radio', 'bikeshare', 'ais-live-vessels', 'local-datacenters', 'local-dams', 'telegeography-submarine-cables', 'local-firms'),
+    layerId: enumeration('flights', 'military', 'earthquakes', 'natural-hazards', 'satellites', 'rocket-launches', 'traffic', 'cctv', 'radio', 'bikeshare', 'ais-live-vessels', 'local-datacenters', 'local-dams', 'telegeography-submarine-cables', 'local-firms', 'rainviewer-radar'),
     enabled: boolean,
   }, { required: ['layerId', 'enabled'] }),
   show_data_layers_menu: object({
@@ -322,6 +322,7 @@ const LAYER_ALIASES = Object.freeze({
   dam: 'local-dams', dams: 'local-dams', 'local-dams': 'local-dams',
   cable: 'telegeography-submarine-cables', cables: 'telegeography-submarine-cables', 'telegeography-submarine-cables': 'telegeography-submarine-cables',
   firm: 'local-firms', firms: 'local-firms', 'local-firms': 'local-firms',
+  radar: 'rainviewer-radar', 'weather-radar': 'rainviewer-radar', rainviewer: 'rainviewer-radar', 'rainviewer-radar': 'rainviewer-radar', precip: 'rainviewer-radar', precipitation: 'rainviewer-radar',
 });
 
 /**

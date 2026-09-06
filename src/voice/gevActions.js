@@ -179,6 +179,11 @@ const LAYER_ALIASES = new Map([
   ['firms', 'local-firms'],
   ['fires', 'local-firms'],
   ['active fires', 'local-firms'],
+  ['radar', 'rainviewer-radar'],
+  ['weather radar', 'rainviewer-radar'],
+  ['rainviewer', 'rainviewer-radar'],
+  ['rainviewer-radar', 'rainviewer-radar'],
+  ['precipitation', 'rainviewer-radar'],
 ]);
 
 const CITY_ALIASES = new Map([
@@ -321,6 +326,29 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
       const layerId = normalizeLayerId(args.layerId);
       if (!layerId) {
         throw new Error(`Unknown data layer: ${args.layerId || 'missing'}`);
+      }
+      // RainViewer imagery overlay (not a DataLayerManager entity layer).
+      if (layerId === 'rainviewer-radar') {
+        const enabled = Boolean(args.enabled);
+        const radar = (typeof window !== 'undefined' && window.__gevRainViewer)
+          || null;
+        if (!radar || typeof radar.setEnabled !== 'function') {
+          return {
+            ok: false,
+            action: 'set_layer_visibility',
+            layerId,
+            error: 'Weather radar unavailable',
+          };
+        }
+        const result = await radar.setEnabled(enabled);
+        return {
+          ok: Boolean(result?.ok),
+          action: 'set_layer_visibility',
+          layerId,
+          label: result?.label || 'Weather radar',
+          enabled: Boolean(result?.enabled),
+          error: result?.error,
+        };
       }
       if (!dataManager.layers.has(layerId)) {
         if (layerId === 'radio') {

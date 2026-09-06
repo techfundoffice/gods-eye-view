@@ -63,6 +63,13 @@ export const DATA_CREDITS = [
       '(API documentation and rate limits)',
   },
   {
+    key: 'rainviewer',
+    html:
+      'Weather radar: ' +
+      '<a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer.com</a> ' +
+      '(public weather maps API)',
+  },
+  {
     key: 'usgs',
     html: 'Earthquakes: Data courtesy of the U.S. Geological Survey',
   },

@@ -490,12 +490,42 @@ async function fetchRoads(
       'last-camera-change-to-fetch-start', state, trace.cameraChangeMark, fetchStart,
     );
   }
-  const response = await fetch(OVERPASS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `data=${encodeURIComponent(query)}`,
-    signal,
-  });
+  // Client ceiling: Overpass/proxy can hang past QL timeout and leave the UI
+  // stuck on REFRESHING LIVE DATA with _fetching=true forever.
+  const CLIENT_FETCH_MS = Math.max(8_000, Math.min(28_000, (Number(timeoutSec) || 25) * 1000 + 3_000));
+  let fetchSignal = signal;
+  let clientTimer = null;
+  let clientAbort = null;
+  try {
+    if (typeof AbortController !== 'undefined') {
+      clientAbort = new AbortController();
+      clientTimer = setTimeout(() => {
+        try { clientAbort.abort(new Error('overpass-client-timeout')); } catch { /* ignore */ }
+      }, CLIENT_FETCH_MS);
+      if (signal) {
+        if (signal.aborted) {
+          try { clientAbort.abort(signal.reason); } catch { /* ignore */ }
+        } else {
+          signal.addEventListener('abort', () => {
+            try { clientAbort.abort(signal.reason); } catch { /* ignore */ }
+          }, { once: true });
+        }
+      }
+      fetchSignal = clientAbort.signal;
+    }
+  } catch { /* ignore — fall back to caller signal */ }
+
+  let response;
+  try {
+    response = await fetch(OVERPASS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `data=${encodeURIComponent(query)}`,
+      signal: fetchSignal,
+    });
+  } finally {
+    if (clientTimer != null) clearTimeout(clientTimer);
+  }
 
   if (!response.ok) {
     throw new Error(`Overpass API returned ${response.status}`);

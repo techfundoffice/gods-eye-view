@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AUTO_PILOT_GARNISHES, AUTO_PILOT_OFF_REPLY, AUTO_PILOT_ON_REPLY, AUTO_PILOT_SEED_CITIES, createAutoPilotDirector, isEmptyOrFallbackResult, parseAutoPilotIntent, pickAvoiding, planEpisode } from './autoPilotDirector.js';
+import { AUTO_PILOT_GARNISHES, AUTO_PILOT_OFF_REPLY, AUTO_PILOT_ON_REPLY, AUTO_PILOT_SEED_CITIES, AUTO_PILOT_YT_CTAS, OPEN_METEO_CODE_LABELS, createAutoPilotDirector, fetchOpenMeteoWeather, isEmptyOrFallbackResult, parseAutoPilotIntent, parseWeatherCityRequest, pickAvoiding, planEpisode, resolveWeatherPlace } from './autoPilotDirector.js';
 
 test('parseAutoPilotIntent maps slash and NL start/stop', () => {
   assert.equal(parseAutoPilotIntent('/auto-pilot'), 'start');
@@ -118,4 +118,47 @@ test('director stop ends the loop before the next city', async () => {
   await director.waitForIdle();
   assert.equal(director.isRunning(), false);
   assert.ok(director.getState().episode <= 1);
+});
+
+test('planEpisode includes a YouTube like/subscribe/comment CTA', () => {
+  const plan = planEpisode(0, { rand: () => 0.25 });
+  assert.ok(plan.cta);
+  assert.match(plan.cta, /like|subscribe|comment/i);
+  assert.ok(AUTO_PILOT_YT_CTAS.length >= 6);
+});
+
+test('fetchOpenMeteoWeather formats a traveler weather line', async () => {
+  const fakeFetch = async () => ({
+    ok: true,
+    json: async () => ({
+      current: {
+        temperature_2m: 21.4,
+        weather_code: 2,
+        wind_speed_10m: 12.2,
+        relative_humidity_2m: 55,
+      },
+    }),
+  });
+  const wx = await fetchOpenMeteoWeather(
+    { latitude: 48.85, longitude: 2.35, label: 'Paris' },
+    { fetchImpl: fakeFetch },
+  );
+  assert.equal(wx.ok, true);
+  assert.match(wx.line, /Paris/);
+  assert.match(wx.line, /21°C/);
+  assert.match(wx.line, /partly cloudy/);
+  assert.ok(OPEN_METEO_CODE_LABELS[2]);
+});
+
+test('parseWeatherCityRequest extracts a city for the weather desk', () => {
+  assert.equal(parseWeatherCityRequest('weather in Tokyo')?.query, 'Tokyo');
+  assert.equal(parseWeatherCityRequest("what's the weather in Lagos")?.query, 'Lagos');
+  assert.equal(parseWeatherCityRequest('hello chat'), null);
+});
+
+test('resolveWeatherPlace hits seed cities without network', async () => {
+  const place = await resolveWeatherPlace('Paris');
+  assert.ok(place);
+  assert.equal(place.label, 'Paris');
+  assert.ok(Number.isFinite(place.latitude));
 });

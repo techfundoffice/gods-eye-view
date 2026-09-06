@@ -21891,6 +21891,47 @@ body.ui-clean-view .gev-home-video-rail {
 }
 /* === /GEV_HERMES_LOGO_BIGGER_V4 === */
 
+/* === GEV_CLOUDY_LOGO_TINY_V1 === */
+/* Cloudy mark — extremely small. */
+#hermes-box-chat .hermes-box-logo-row,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-chat .hermes-box-logo-row {
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+#hermes-box-chat .hermes-box-logo-row #hermes-box-logo-slot,
+#hermes-box-chat .hermes-box-topbar #hermes-box-logo-slot,
+#hermes-box-chat > #hermes-box-logo-slot,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-logo-slot,
+#hermes-box-logo-slot,
+#hermes-box-empty .hermes-box-logo-slot {
+  margin: 0 !important;
+  padding: 0 !important;
+  max-height: 1.15rem !important;
+  height: 1.15rem !important;
+}
+#admin-stamp-stack #youtube-comments-panel #hermes-box-logo-slot .youtube-chat-brand-logo,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-logo-slot .hermes-box-brand-logo,
+#hermes-box-chat #hermes-box-logo-slot .youtube-chat-brand-logo,
+#hermes-box-chat #hermes-box-logo-slot .hermes-box-brand-logo,
+#hermes-box-chat > #hermes-box-logo-slot .youtube-chat-brand-logo,
+#hermes-box-chat > #hermes-box-logo-slot img,
+#hermes-box-logo-slot .youtube-chat-brand-logo,
+#hermes-box-logo-slot .hermes-box-brand-logo,
+#hermes-box-logo-slot img,
+#hermes-box-empty .hermes-box-logo-slot img {
+  width: auto !important;
+  max-width: 2.6rem !important;
+  max-height: 1.05rem !important;
+  height: 1.05rem !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  object-fit: contain !important;
+}
+/* === /GEV_CLOUDY_LOGO_TINY_V1 === */
+
+
 /* === GEV_HERMES_WORKSPACE_DRAWER_V1 === */
 #hermes-agent-card,
 #hermes-box-chat {
@@ -22518,3 +22559,119 @@ details.hermes-box-diagnostics {
   margin-top: 0.25rem !important;
 }
 /* === /GEV_CLOUDY_INSIDE_HERMES_CARD_V1 === */
+
+/* === GEV_EAST_RAIL_COMMENTS_BESIDE_CLOUDY_V1 ===
+   Cloudy left; Live Comments + Youtube Chat up on the right (not stacked under). */
+:root {
+  --youtube-chat-rail-width: min(40rem, max(28rem, calc(100vw - var(--youtube-mc-band, 330px) - 10rem))) !important;
+  --youtube-east-band: var(--youtube-chat-rail-width) !important;
+  --east-cloudy-col: min(19rem, 48%);
+  --east-comments-col: min(20rem, 50%);
+  --east-hermes-max: min(82vh, 52rem) !important;
+  --east-progress-max: min(14vh, 7rem) !important;
+}
+
+#admin-stamp-stack {
+  width: var(--youtube-east-band) !important;
+  max-width: var(--youtube-east-band) !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel .youtube-chat-cards,
+#youtube-comments-panel .youtube-chat-cards {
+  display: grid !important;
+  grid-template-columns: minmax(14rem, 1fr) minmax(12rem, 1fr) !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+  align-items: stretch !important;
+  gap: 0.45rem 0.55rem !important;
+  flex-direction: unset !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+/* Cloudy spans the left column full height */
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card,
+#admin-stamp-stack #youtube-comments-panel .youtube-hermes-card,
+#youtube-comments-panel #hermes-agent-card {
+  grid-column: 1 !important;
+  grid-row: 1 / -1 !important;
+  width: 100% !important;
+  max-width: none !important;
+  align-self: stretch !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  flex: unset !important;
+}
+
+/* Live Comments — top of right column */
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card,
+#youtube-comments-panel .youtube-progress-card {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  align-self: start !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  flex: unset !important;
+  min-height: 4rem !important;
+  max-height: var(--east-progress-max) !important;
+}
+
+/* Youtube Chat — rest of right column */
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card,
+#youtube-comments-panel .youtube-all-comments-card {
+  grid-column: 2 !important;
+  grid-row: 2 !important;
+  align-self: stretch !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  flex: unset !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: auto !important;
+}
+
+/* Keep Cloudy chat filling its cell without forcing 86vh that buries the right column */
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card:has(#hermes-box-chat[data-empty="false"]),
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card {
+  height: 100% !important;
+  max-height: 100% !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card #hermes-box-chat {
+  height: 100% !important;
+  max-height: 100% !important;
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --youtube-chat-rail-width: min(22rem, max(16rem, calc(100vw - var(--youtube-mc-band, 330px) - 6rem))) !important;
+  }
+  #admin-stamp-stack #youtube-comments-panel .youtube-chat-cards,
+  #youtube-comments-panel .youtube-chat-cards {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto auto minmax(0, 1fr) !important;
+  }
+  #admin-stamp-stack #youtube-comments-panel #hermes-agent-card,
+  #admin-stamp-stack #youtube-comments-panel .youtube-hermes-card,
+  #youtube-comments-panel #hermes-agent-card {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    height: auto !important;
+    max-height: var(--east-hermes-max) !important;
+  }
+  #admin-stamp-stack #youtube-comments-panel .youtube-progress-card,
+  #youtube-comments-panel .youtube-progress-card {
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+  }
+  #admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card,
+  #youtube-comments-panel .youtube-all-comments-card {
+    grid-column: 1 !important;
+    grid-row: 3 !important;
+  }
+}
+/* === /GEV_EAST_RAIL_COMMENTS_BESIDE_CLOUDY_V1 === */

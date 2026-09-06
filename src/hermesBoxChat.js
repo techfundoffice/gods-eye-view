@@ -1,5 +1,5 @@
 import { resolvePublicSlashTool, PUBLIC_HELP_REPLY, PUBLIC_COMMAND_REGISTRY } from './youtubePublicCommandPolicy.js';
-import { createAutoPilotDirector, parseAutoPilotIntent } from './autoPilotDirector.js';
+import { createAutoPilotDirector, parseAutoPilotIntent, parseWeatherCityRequest } from './autoPilotDirector.js';
 import { cloudySlashMenuItems } from './cloudySlashMenu.js';
 import { createCloudyHomeLogoController } from './cloudyHomeLogo.js';
 
@@ -548,7 +548,7 @@ export function initHermesBoxChat({
     who.className = 'hermes-box-msg-who';
     who.textContent = role === 'user'
       ? (meta.author ? text(meta.author, 40) : 'You')
-      : 'Hermes';
+      : 'Cloudy';
     const body = documentRef.createElement('p');
     body.className = 'hermes-box-msg-body';
     const msgText = text(message, 2000);
@@ -575,7 +575,7 @@ export function initHermesBoxChat({
     if (!on) return;
     typingEl = documentRef.createElement('li');
     typingEl.className = 'hermes-box-msg hermes-box-msg-assistant hermes-box-typing';
-    typingEl.innerHTML = '<span class="hermes-box-msg-who">Hermes</span><p class="hermes-box-msg-body">Working…</p>';
+    typingEl.innerHTML = '<span class="hermes-box-msg-who">Cloudy</span><p class="hermes-box-msg-body">Working…</p>';
     thread.append(typingEl);
     thread.hidden = false;
     if (empty) empty.hidden = true;
@@ -600,7 +600,7 @@ export function initHermesBoxChat({
       li.dataset.role = row.role;
       const who = documentRef.createElement('span');
       who.className = 'hermes-box-msg-who';
-      who.textContent = row.role === 'user' ? 'You' : 'Hermes';
+      who.textContent = row.role === 'user' ? 'You' : 'Cloudy';
       const body = documentRef.createElement('p');
       body.className = 'hermes-box-msg-body';
       const msgText = text(row.text, 2000);
@@ -631,6 +631,26 @@ export function initHermesBoxChat({
     taskLogo.beginTask(prompt);
     setBusy(true);
     // Slash commands hit the shared GEV runner first (humans + Hermes).
+    // YouTube/Cloudy weather desk: "weather in X" → queue fly + Open-Meteo.
+    if (parseWeatherCityRequest(prompt) && director?.enqueueWeatherRequest) {
+      try {
+        const queued = await director.enqueueWeatherRequest(prompt, { author });
+        if (queued?.ok) {
+          appendBubble('assistant', queued.city
+            ? `Weather request locked: ${queued.city.label}. Next hop.`
+            : 'Weather request queued.', { source: 'weather-desk' });
+          if (!director.isRunning?.()) {
+            try { director.start(); } catch { /* ignore */ }
+          }
+          clearAttachments();
+          taskLogo.success();
+          setBusy(false);
+          syncEmpty();
+          return { ok: true, source: 'weather-desk', queued };
+        }
+      } catch { /* fall through */ }
+    }
+
     const isSlash = prompt.trim().startsWith('/');
     const actionPromise = maybeRunGlobeAction(prompt, windowRef, boundRunner, { director });
     if (isSlash || parseAutoPilotIntent(prompt)) {
@@ -696,7 +716,7 @@ export function initHermesBoxChat({
       try { actionResult = await actionPromise; } catch { /* ignore */ }
 
       if (!response.ok || !payload?.ok) {
-        const err = text(payload?.error?.message || `Hermes unavailable (${response.status})`, 200);
+        const err = text(payload?.error?.message || `Cloudy unavailable (${response.status})`, 200);
         // If the globe action worked, still acknowledge it.
         if (actionResult?.ok !== false && actionResult?.ok) {
           const partial = `Done — I updated the globe view.\n(${err})`;
@@ -728,7 +748,7 @@ export function initHermesBoxChat({
       if (!speakReply(reply)) taskLogo.success();
       return { ok: true, reply, source: payload.source, actionResult };
     } catch (error) {
-      const raw = String(error?.message || 'Hermes box chat failed');
+      const raw = String(error?.message || 'Cloudy box chat failed');
       const err = text(
         /failed to fetch|networkerror|load failed/i.test(raw)
           ? 'Cloudy is unreachable right now — retry in a second (desk API timed out or dropped).'
@@ -895,7 +915,7 @@ export function initHermesBoxChat({
     const fromDom = (id) => documentRef.getElementById(id)?.textContent?.trim() || '';
     if (modelEl) modelEl.textContent = fromDom('hermes-agent-provider') || 'Unavailable';
     if (capsEl) capsEl.textContent = fromDom('hermes-agent-capabilities') || 'No capabilities reported';
-    if (voiceEl) voiceEl.textContent = voiceModeOn ? 'On — speaks Hermes replies' : 'Off';
+    if (voiceEl) voiceEl.textContent = voiceModeOn ? 'On — speaks Cloudy replies' : 'Off';
     if (attachEl) {
       attachEl.textContent = pendingAttachments.length
         ? pendingAttachments.map((a) => a.name).join(', ')
@@ -916,7 +936,7 @@ export function initHermesBoxChat({
       const payload = await res.json().catch(() => ({}));
       const harness = payload?.harness || payload || {};
       if (modelEl && (harness.provider || harness.model || harness.active)) {
-        modelEl.textContent = `${harness.provider || harness.active || harness.preferred || 'Hermes'}${harness.model ? ` · ${harness.model}` : ''}`;
+        modelEl.textContent = `${harness.provider || harness.active || harness.preferred || 'Cloudy'}${harness.model ? ` · ${harness.model}` : ''}`;
       }
       if (capsEl && (harness.modelCapabilities || harness.toolCount != null)) {
         capsEl.textContent = harness.modelCapabilities
@@ -1998,12 +2018,12 @@ export function initHermesBoxChat({
     const lines = [];
     for (const row of history) {
       if (!row?.text) continue;
-      const who = row.role === 'user' ? 'You' : 'Hermes';
+      const who = row.role === 'user' ? 'You' : 'Cloudy';
       lines.push(`${who}: ${String(row.text).trim()}`);
     }
     if (!lines.length) {
       thread.querySelectorAll('.hermes-box-msg:not(.hermes-box-typing)').forEach((li) => {
-        const who = li.querySelector('.hermes-box-msg-who')?.textContent?.trim() || 'Hermes';
+        const who = li.querySelector('.hermes-box-msg-who')?.textContent?.trim() || 'Cloudy';
         const body = li.querySelector('.hermes-box-msg-body')?.textContent?.trim() || '';
         if (body) lines.push(`${who}: ${body}`);
       });

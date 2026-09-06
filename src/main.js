@@ -20,6 +20,7 @@ import localDataLayers from './data/localLayers.js';
 import publicApiLayers from './data/publicApiLayers.js';
 import { LAYER_STATE_REGISTRY } from './data/layerState.js';
 import { registerDataCredits } from './data/dataCredits.js';
+import { createRainViewerRadar } from './data/rainViewerRadar.js';
 import { SceneDirector } from './scenes/director.js';
 import { initGevVoiceCommands } from './voice/gevRealtime.js';
 import { initNextchat } from './voice/nextchat.js';
@@ -561,6 +562,10 @@ async function init() {
     // Cesium fog or post-process stages and is fully stopped in map mode.
     const weatherEffects = null;
     const cockpitCloudEffects = initCockpitCloudEffects(viewer);
+
+    // Free live weather radar (RainViewer) — Fox Weather competitor desk.
+    const rainViewerRadar = createRainViewerRadar({ viewer });
+    try { window.__gevRainViewer = rainViewerRadar; } catch { /* ignore */ }
 
     // Startup precedence: explicit share, then local reload snapshot, then LA.
     if (!styleManager.hasRestoredState) {
