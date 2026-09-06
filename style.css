@@ -23460,6 +23460,18 @@ body > #cesium-credits,
 /* === GEV_EAST_RAIL_SINGLE_COLUMN_V1 ===
    Final cascade authority: compact the right rail to an 8px rhythm and keep
    Hermes, Live Comments, and Top Chat in one full-width scrolling column. */
+:root {
+  --youtube-chat-rail-width: min(22rem, calc(100vw - 1rem)) !important;
+  --youtube-east-band: var(--youtube-chat-rail-width) !important;
+}
+
+#admin-stamp-stack {
+  left: auto !important;
+  right: 0 !important;
+  width: var(--youtube-chat-rail-width) !important;
+  max-width: var(--youtube-chat-rail-width) !important;
+}
+
 #admin-stamp-stack #youtube-comments-panel .youtube-comments-panel-inner {
   gap: 8px !important;
   padding: 8px !important;
