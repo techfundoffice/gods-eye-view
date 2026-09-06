@@ -13,12 +13,13 @@ import {
   resolveCloudyExpression,
 } from './cloudyHomeLogo.js';
 
-test('right-navigation Cloudy slot is flush and crops intrinsic SVG padding', () => {
+test('right-navigation Cloudy slot keeps only enough top inset to avoid clipping', () => {
   const css = readFileSync('style.css', 'utf8');
   const block = css.match(
     /\/\* === GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 ===[\s\S]*?\/\* === \/GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 === \*\//,
   )?.[0] || '';
-  assert.match(block, /#hermes-box-chat #hermes-box-logo-slot[\s\S]*padding:\s*0\s*!important/);
+  assert.match(block, /#hermes-box-chat #hermes-box-logo-slot[\s\S]*padding:\s*0\.35rem 0 0\s*!important/);
+  assert.match(block, /height:\s*calc\(100% - 0\.35rem\)\s*!important/);
   assert.match(block, /overflow:\s*hidden\s*!important/);
   assert.match(block, /img\[src\*="\/cloud-expressions\/"\][\s\S]*object-fit:\s*cover\s*!important/);
   assert.match(block, /transform:\s*scale\(1\.14\)/);

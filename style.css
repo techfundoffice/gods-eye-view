@@ -22762,7 +22762,8 @@ details.hermes-box-diagnostics {
 #youtube-comments-panel #hermes-box-logo-slot,
 #hermes-box-chat #hermes-box-logo-slot {
   margin: 0 !important;
-  padding: 0 !important;
+  padding: 0.35rem 0 0 !important;
+  box-sizing: border-box !important;
   gap: 0 !important;
   overflow: hidden !important;
   background: transparent !important;
@@ -22774,7 +22775,7 @@ details.hermes-box-diagnostics {
   display: block !important;
   width: 100% !important;
   max-width: none !important;
-  height: 100% !important;
+  height: calc(100% - 0.35rem) !important;
   max-height: none !important;
   margin: 0 !important;
   padding: 0 !important;

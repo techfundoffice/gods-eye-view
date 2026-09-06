@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "Jka5iSN5f5892qibq1s_R"
+uri = "file://screenshots/cloudy-top-padding.jpg"
+type = "image"
+title = "Cloudy top-padding preview"
+description = "Updated app preview after adding a small top inset to prevent the Cloudy mascot from being clipped."
+logical_id = "d06e3a5a-45d1-433e-8e2c-cccfe0ce085f"
+content_hash = "sha256:0e12e4a606d5a5f8572e0878216d2bc0f110a8cc65e1234e6e5a4b558c00fdda"
+size = 115608
+mtime_ms = 1788730288752
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:a817ba63-1ea5-4a13-9272-1bd6626c553c/d06e3a5a-45d1-433e-8e2c-cccfe0ce085f/d3e4d7f9-f628-4b19-9d18-5ad77a5155eb"
+storage_version_token = "1788730294903004"
+content_type = "image/jpeg"
