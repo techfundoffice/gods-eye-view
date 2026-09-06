@@ -15,6 +15,7 @@ import {
 } from './youtubeCommentHarness.js';
 import { validateViewIntent } from './youtubeViewAgent.js';
 import { isLoopbackAddress } from './youtubeOAuth.js';
+import { createYoutubeInnerTubeChat, discoverPublicLiveVideo } from './youtubeInnerTubeChat.js';
 
 const MAX_CONTINUATION = 4096;
 const VIEWER_IDENTITY_PARAMS = ['videoId', 'liveChatId', 'broadcastId', 'session', 'sessionId', 'authorization'];
@@ -100,12 +101,13 @@ function publicMessage(raw, videoId, now, { commandsEnabled = false } = {}) {
     now,
   });
   if (!normalized) return null;
+  const authorDisplay = boundedText(normalized.author?.displayName, 80);
   const authorHandle = boundedText(
     raw.authorHandle
     || (raw.author && typeof raw.author === 'object' ? raw.author.handle : '')
     || (String(raw.authorDetails?.displayName || '').startsWith('@') ? raw.authorDetails.displayName : ''),
     80,
-  );
+  ) || (authorDisplay ? `@${authorDisplay.replace(/^@+/, '')}` : '');
   const agentRequested = commandsEnabled;
   const channelId = boundedText(
     raw.channelId || raw.authorChannelId || raw.authorDetails?.channelId || normalized.author?.channelId,
@@ -123,6 +125,9 @@ function publicMessage(raw, videoId, now, { commandsEnabled = false } = {}) {
     publishedAt: normalized.receivedAt,
     source: 'youtube',
     ...(agentRequested ? { agentMode: 'execute', deferAgent: true } : {}),
+    ...(boundedText(raw.avatarUrl || raw.authorDetails?.profileImageUrl || raw.author?.avatarUrl, 500)
+      ? { avatarUrl: boundedText(raw.avatarUrl || raw.authorDetails?.profileImageUrl || raw.author?.avatarUrl, 500) }
+      : {}),
     actions: [],
   };
 }
@@ -157,6 +162,8 @@ function publicFeedBody(identity, extras = {}) {
  * @param {() => Promise<Function|{call: Function, ownerKey?: string}|null>} [options.getOwnerCall]
  * @param {Function} [options.now]
  * @param {object|null} [options.commandRuntime]
+ * @param {{poll: Function}|null} [options.innerTubeChat]
+ * @param {() => Promise<string>} [options.discoverInnerTubeVideo]
  */
 export function createYoutubeHomepageChatMiddleware({
   ingest = null,
@@ -166,12 +173,17 @@ export function createYoutubeHomepageChatMiddleware({
   getOwnerCall = null,
   now = Date.now,
   commandRuntime = null,
+  innerTubeChat = null,
+  discoverInnerTubeVideo = null,
 } = {}) {
   const ownerDiscovery = discovery || (typeof getOwnerCall === 'function'
     ? createOwnerLiveDiscovery({ getCall: getOwnerCall })
     : null);
   let lastBinding = { videoId: '', generation: 0, commandsEnabled: false };
   let lastCall = null;
+  let fallbackVideo = { id: '', at: 0 };
+  const fallbackChat = innerTubeChat || createYoutubeInnerTubeChat();
+  const fallbackVideoDiscovery = discoverInnerTubeVideo || (() => discoverPublicLiveVideo({ channel: '@cloudcomputerai' }));
 
   async function resolveIdentity() {
     if (typeof discoverActive === 'function') return discoverActive() || {};
@@ -337,7 +349,7 @@ export function createYoutubeHomepageChatMiddleware({
 
     for (const name of VIEWER_IDENTITY_PARAMS) parsed.searchParams.delete(name);
 
-    if (ingest && typeof ingest.snapshot === 'function' && typeof discoverActive !== 'function') {
+    if (ingest && typeof ingest.snapshot === 'function' && !ownerDiscovery && !innerTubeChat && typeof discoverActive !== 'function') {
       const snap = ingest.snapshot() || {};
       const live = snap.active === true && snap.status === 'live' && Boolean(snap.videoId);
       let liveChatId = boundedText(snap.liveChatId, 80);
@@ -386,22 +398,48 @@ export function createYoutubeHomepageChatMiddleware({
       if (error?.kind === 'authentication' || error?.status === 401) {
         identity = { active: false, status: 'unauthenticated' };
       } else {
-        sendJson(res, 200, publicFeedBody({ active: false, status: 'unavailable' }, {
+        // Discovery can be quota-limited while the public watch page remains
+        // readable; keep the identity error and let the InnerTube fallback run.
+        identity = {
+          active: false,
+          status: 'unavailable',
           error: {
             kind: boundedText(error?.kind || 'upstream', 40),
             message: boundedText(error?.message || 'Unable to discover the current YouTube broadcast.', 160),
           },
-        }));
-        return;
+        };
       }
     }
 
+    const pageToken = boundedText(parsed.searchParams.get('continuation'), MAX_CONTINUATION);
     const status = boundedText(identity.status || 'offline', 40) || 'offline';
     const videoId = boundedText(identity.videoId, 80);
     const liveChatId = boundedText(identity.liveChatId, 80);
     const generation = Math.max(0, Number(identity.generation) || 0);
     const verifiedLive = identity.active === true && status === 'live' && Boolean(liveChatId);
     lastBinding = { videoId: verifiedLive ? videoId : '', generation, commandsEnabled: verifiedLive, liveChatId: verifiedLive ? liveChatId : '' };
+
+    if (!verifiedLive && fallbackChat && typeof fallbackChat.poll === 'function') {
+      const snap = ingest && typeof ingest.snapshot === 'function' ? (ingest.snapshot() || {}) : {};
+      let fallbackVideoId = videoId || boundedText(snap.videoId, 80);
+      if (!fallbackVideoId && typeof fallbackVideoDiscovery === 'function' && now() - fallbackVideo.at < 30_000) fallbackVideoId = fallbackVideo.id;
+      if (!fallbackVideoId && typeof fallbackVideoDiscovery === 'function') {
+        try { fallbackVideoId = boundedText(await fallbackVideoDiscovery(), 80); fallbackVideo = { id: fallbackVideoId, at: now() }; } catch { /* no public live page */ }
+      }
+      const fallbackLive = Boolean(fallbackVideoId);
+      if (fallbackLive) {
+        try {
+          const result = await fallbackChat.poll({ videoId: fallbackVideoId, continuation: pageToken, cacheKey: 'homepage-fallback' });
+          const fallbackItems = (result.items || []).map((item) => publicMessage(item, fallbackVideoId, now, { commandsEnabled: true })).filter(Boolean);
+          const fallbackIdentity = { ...identity, active: true, status: 'live', videoId: fallbackVideoId, title: boundedText(identity.title || snap.title, 120), watchUrl: boundedText(identity.watchUrl || snap.watchUrl, 240), liveChatId: 'innertube' };
+          lastBinding = { videoId: fallbackVideoId, generation, commandsEnabled: true, liveChatId: 'innertube' };
+          const commands = await commandRuntime?.statuses?.(lastBinding) || [];
+          if (fallbackItems.length) await Promise.allSettled(fallbackItems.map((item) => commandRuntime?.registerMessage?.(item, lastBinding)));
+          sendJson(res, 200, publicFeedBody(fallbackIdentity, { items: fallbackItems, nextPageToken: boundedText(result.nextPageToken, MAX_CONTINUATION), pollingIntervalMillis: Math.max(800, Math.min(30_000, Number(result.pollingIntervalMillis) || 5_000)), commands }));
+          return;
+        } catch { /* owner discovery may be temporarily unavailable; report below */ }
+      }
+    }
 
     if (!verifiedLive) {
       const commands = await commandRuntime?.statuses?.({ ...lastBinding, commandsEnabled: false }) || [];
@@ -416,7 +454,6 @@ export function createYoutubeHomepageChatMiddleware({
       return;
     }
 
-    const pageToken = boundedText(parsed.searchParams.get('continuation'), MAX_CONTINUATION);
     try {
       const result = await readChat({ liveChatId, pageToken });
       const items = (result.items || [])
@@ -435,6 +472,14 @@ export function createYoutubeHomepageChatMiddleware({
         commands,
       }));
     } catch (error) {
+      if (fallbackChat && typeof fallbackChat.poll === 'function' && videoId) {
+        try {
+          const result = await fallbackChat.poll({ videoId, continuation: pageToken, cacheKey: 'homepage-fallback' });
+          const fallbackItems = (result.items || []).map((item) => publicMessage(item, videoId, now, { commandsEnabled: true })).filter(Boolean);
+          sendJson(res, 200, publicFeedBody({ ...identity, active: true, status: 'live', liveChatId: 'innertube' }, { items: fallbackItems, nextPageToken: boundedText(result.nextPageToken, MAX_CONTINUATION), pollingIntervalMillis: Math.max(800, Math.min(30_000, Number(result.pollingIntervalMillis) || 5_000)), commands: await commandRuntime?.statuses?.({ ...lastBinding, liveChatId: 'innertube', commandsEnabled: true }) || [] }));
+          return;
+        } catch { /* report the owner error below */ }
+      }
       if (isStaleLiveChatError(error)) invalidate();
       const kind = isStaleLiveChatError(error)
         ? boundedText(error?.kind === 'ended' ? 'ended' : (error?.kind || 'unavailable'), 40)

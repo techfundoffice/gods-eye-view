@@ -18,6 +18,14 @@
 </head>
 <body>
   <div id="cesiumContainer"></div>
+  <section id="broadcast-lower-third" aria-label="Cloud Computer AI live weather desk">
+    <div class="broadcast-lower-third-main">
+      <div class="broadcast-lower-third-brand"><span class="broadcast-brand-crop"><img src="/cloudcomputer-brand-thumb.png" alt="Cloud Computer" /></span><span class="broadcast-brand-live" data-broadcast-state>STANDBY</span></div>
+      <div class="broadcast-lower-third-story"><span class="broadcast-lower-third-kicker">CLOUD COMPUTER AI · WEATHER DESK</span><strong data-broadcast-headline>Live weather desk · awaiting auto-pilot stop</strong><span class="broadcast-lower-third-city" data-broadcast-city>WORLD WEATHER DESK</span></div>
+      <div class="broadcast-lower-third-metrics"><span><b data-broadcast-temp>--°</b><small>TEMP</small></span><span><b data-broadcast-label>Awaiting forecast</b><small>SKY</small></span><span><b data-broadcast-wind>-- km/h</b><small>WIND</small></span></div>
+    </div>
+    <div class="broadcast-lower-third-ticker" data-broadcast-ticker>Local time · World weather desk · Forecast updating</div>
+  </section>
   <div id="world-overlay-root" aria-hidden="true">
     <canvas id="world-overlay-canvas"></canvas>
   </div>
@@ -436,19 +444,27 @@
           </section>
           <section class="youtube-chat-card youtube-all-comments-card" aria-labelledby="youtube-all-comments-title">
             <div class="panel-header youtube-chat-window-header" data-youtube-chat-window-header="1">
-              <span id="youtube-all-comments-title" class="panel-title">Youtube Chat</span>
+              <span id="youtube-all-comments-title" class="panel-title youtube-topchat-title">Top chat</span><span class="youtube-topchat-sort" aria-label="Chat sort" hidden>Top chat <span aria-hidden="true">⌄</span></span>
               <span id="youtube-comments-count" class="youtube-comments-count" title="Loaded comment threads">0</span>
               <span class="panel-divider"></span>
               <button class="panel-collapse-btn" data-collapse-target="youtube-comments-panel" title="Collapse panel">◀</button>
             </div>
             <header class="youtube-chat-card-header hermes-agent-header youtube-chat-channel-status" data-moved-channel-status="1">
               <span class="hermes-agent-pulse" aria-hidden="true"></span>
-              <h2 id="hermes-agent-title" class="youtube-chat-col-title">youtube.com/@cloudcomputer Responding</h2>
+              <h2 id="hermes-agent-title" class="youtube-chat-col-title">Top chat</h2>
               <span id="youtube-hermes-mode" class="youtube-hermes-mode" hidden></span>
               <span id="hermes-agent-status" role="status" aria-live="polite"></span>
             </header>
             <div id="youtube-comments-status" class="youtube-comments-status" role="status" aria-live="polite">CONNECT YOUTUBE TO LOAD COMMENTS</div>
             <ol id="youtube-comments-list" class="youtube-feed-list youtube-comments-list"></ol>
+            <div class="youtube-topchat-footer">
+              <div class="youtube-subscribers-banner">
+                <span class="youtube-subscribers-icon" aria-hidden="true">★</span>
+                <span><strong>Subscribers-only mode</strong><small>Subscribers can send messages</small></span>
+                <span class="youtube-subscribers-chevron" aria-hidden="true">⌄</span>
+              </div>
+              <div class="youtube-topchat-statusbar"><span class="youtube-topchat-status-dot" aria-hidden="true"></span><span>Live chat · messages are visible to everyone</span></div>
+            </div>
           </section>
         </div>
         <div class="youtube-comments-actions" hidden>

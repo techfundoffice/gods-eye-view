@@ -25,6 +25,7 @@ import { SceneDirector } from './scenes/director.js';
 import { initGevVoiceCommands } from './voice/gevRealtime.js';
 import { initNextchat } from './voice/nextchat.js';
 import { initYoutubeHomepageInteraction } from './youtubeHomepageInteraction.js';
+import { initBroadcastLowerThird } from './broadcastLowerThird.js';
 import { initGevExtensionBridge } from './extensionBridge.js';
 import { PUBLIC_COMMAND_REGISTRY } from './youtubePublicCommandPolicy.js';
 import { MapStackController } from './mapStackController.js';
@@ -219,6 +220,8 @@ void imageLibrary;
 const hermesAgentCard = initHermesAgentCard();
 const hermesBoxChat = initHermesBoxChat();
 void hermesBoxChat;
+const broadcastLowerThird = initBroadcastLowerThird();
+void broadcastLowerThird;
 const youtubeHomepageInteraction = initYoutubeHomepageInteraction({
   nextchat,
   getViewContext: async () => {

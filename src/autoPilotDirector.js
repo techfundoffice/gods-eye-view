@@ -357,6 +357,8 @@ export function parseWeatherCityRequest(value) {
     /\b(?:what(?:'s| is)|how(?:'s| is))\s+(?:the\s+)?weather\s+(?:in|for|at)\s+(.+)$/i,
     /\bforecast\s+(?:in|for|at)\s+(.+)$/i,
     /^weather\s*[:\-]\s*(.+)$/i,
+    // YouTube / chat city hops (same desk queue as weather-in)
+    /\b(?:navigate to|take me to|go to|fly to|zoom to|focus on|look at|show me|find|locate)\s+(?:me\s+)?(.+)$/i,
   ];
   for (const re of patterns) {
     const m = raw.match(re);
@@ -365,6 +367,7 @@ export function parseWeatherCityRequest(value) {
     // strip trailing CTA junk
     query = query.replace(/\b(please|now|asap|thanks|thx)\b/gi, '').trim();
     if (query.length < 2 || query.length > 80) return null;
+    if (/^(?:it|this|that|there|something|anything)$/i.test(query)) return null;
     return { query, raw };
   }
   return null;
@@ -564,6 +567,7 @@ export function createAutoPilotDirector(options = {}) {
   let generation = 0;
   let episode = 0;
   let previousGarnish = null;
+  let currentStop = null;
   let loopPromise = null;
   const recentCityIds = [];
   const recentGarnishIds = [];
@@ -590,6 +594,83 @@ export function createAutoPilotDirector(options = {}) {
     } catch { /* ignore */ }
   };
   hydrateVisitMemory();
+
+  // One traveler only: multiple same-origin tabs each boot /auto-pilot and
+  // fight Cesium (soft-lock storms, frozen episodes, empty chat). Leader
+  // election via localStorage + BroadcastChannel keeps a single loop alive.
+  const LEADER_KEY = 'gev:auto-pilot-leader';
+  const LEADER_TTL_MS = 90000;
+  const tabId = `ap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  let leaderChannel = null;
+  try { leaderChannel = new BroadcastChannel('gev-auto-pilot'); } catch { /* ignore */ }
+
+  const readLeader = () => {
+    try {
+      const raw = globalThis.window?.localStorage?.getItem?.(LEADER_KEY);
+      if (!raw) return null;
+      const row = JSON.parse(raw);
+      if (!row || typeof row !== 'object' || !row.tabId) return null;
+      return row;
+    } catch {
+      return null;
+    }
+  };
+
+  const writeLeader = (row) => {
+    try { globalThis.window?.localStorage?.setItem?.(LEADER_KEY, JSON.stringify(row)); } catch { /* ignore */ }
+    try { leaderChannel?.postMessage?.({ type: 'claim', ...row }); } catch { /* ignore */ }
+  };
+
+  const clearLeaderIfOurs = () => {
+    const cur = readLeader();
+    if (cur?.tabId === tabId) {
+      try { globalThis.window?.localStorage?.removeItem?.(LEADER_KEY); } catch { /* ignore */ }
+      try { leaderChannel?.postMessage?.({ type: 'release', tabId }); } catch { /* ignore */ }
+    }
+  };
+
+  const heartbeatLeader = () => {
+    const cur = readLeader();
+    if (cur?.tabId === tabId) writeLeader({ tabId, at: Date.now() });
+  };
+
+  const claimLeadership = () => {
+    const cur = readLeader();
+    const age = cur?.at != null ? Date.now() - Number(cur.at) : Infinity;
+    if (cur?.tabId && cur.tabId !== tabId && Number.isFinite(age) && age < LEADER_TTL_MS) {
+      return { ok: false, reason: 'other-leader', leader: cur };
+    }
+    writeLeader({ tabId, at: Date.now() });
+    return { ok: true };
+  };
+
+  const yieldToOtherLeader = (reason = 'yielded') => {
+    if (!running) return;
+    running = false;
+    generation += 1;
+    previousGarnish = null;
+    void stopOrbit();
+    // Stay quiet — the winning tab already narrates.
+    try { globalThis.window?.sessionStorage?.setItem?.('gev:auto-pilot', 'on'); } catch { /* ignore */ }
+    void reason;
+  };
+
+  try {
+    leaderChannel?.addEventListener?.('message', (ev) => {
+      const data = ev?.data;
+      if (!data || data.tabId === tabId) return;
+      if (data.type === 'claim' && running) yieldToOtherLeader('broadcast-claim');
+    });
+  } catch { /* ignore */ }
+  try {
+    globalThis.window?.addEventListener?.('storage', (ev) => {
+      if (ev?.key !== LEADER_KEY || !running) return;
+      try {
+        const next = ev.newValue ? JSON.parse(ev.newValue) : null;
+        if (next?.tabId && next.tabId !== tabId) yieldToOtherLeader('storage-claim');
+      } catch { /* ignore */ }
+    });
+  } catch { /* ignore */ }
 
   const maxEpisodes = Number.isFinite(Number(options.maxEpisodes))
     ? Math.max(1, Number(options.maxEpisodes))
@@ -837,9 +918,9 @@ export function createAutoPilotDirector(options = {}) {
           waitForArrival: true,
         });
     if (!alive(gen)) return;
-    if (!flyLocked(overview, plan.city) && hasCoords) {
-      // Let a timed-out flight finish settling, then one hard retry.
-      if (overview?.timedOut) await pause(gen, 5000);
+    // One hard retry only on hard fail (not timeout). Stacked 56s waits left chat
+    // narrating Miami while the HUD sat on Singapore for minutes.
+    if (!flyLocked(overview, plan.city) && hasCoords && overview?.ok === false && !overview?.timedOut) {
       overview = await runTool('fly_to_location', {
         latitude: Number(plan.city.latitude),
         longitude: Number(plan.city.longitude),
@@ -848,7 +929,7 @@ export function createAutoPilotDirector(options = {}) {
       });
     }
     if (!alive(gen)) return;
-    if (!flyLocked(overview, plan.city) && plan.city.query) {
+    if (!flyLocked(overview, plan.city) && plan.city.query && !hasCoords) {
       overview = await runTool('fly_to_location', {
         query: plan.city.query,
         viewMode: 'overview',
@@ -857,8 +938,8 @@ export function createAutoPilotDirector(options = {}) {
     }
     if (!alive(gen)) return;
     if (!flyLocked(overview, plan.city)) {
-      // Seed-coord flights can race the tool timeout while Cesium is still en route
-      // (esp. intercontinental). Prefer soft-hold over burning the city + skip.
+      // After first timeout/miss with seed coords: soft-hold + non-blocking nudge.
+      // Do not burn 2–3 more arrival waits — intercontinental hops rarely settle in time.
       if (hasCoords) {
         bubble(`Still settling over ${plan.city.label} — holding the overview.`);
         overview = {
@@ -869,14 +950,13 @@ export function createAutoPilotDirector(options = {}) {
           label: plan.city.label,
           arrived: true,
         };
-        // Nudge Cesium toward seed without awaiting arrival (prior wait already timed out).
         await runTool('fly_to_location', {
           latitude: Number(plan.city.latitude),
           longitude: Number(plan.city.longitude),
           viewMode: 'overview',
           waitForArrival: false,
         });
-        await pause(gen, 10000);
+        await pause(gen, 8000);
       } else {
         bubble(`Could not lock ${plan.city.label} — skipping ahead.`);
         return false;
@@ -908,38 +988,10 @@ export function createAutoPilotDirector(options = {}) {
     if (!alive(gen)) return;
 
     // Prefer seed lat/lon for street pass; wait for arrival so shoes match the HUD.
-    let street = hasCoords
-      ? await runTool('fly_to_location', {
-          latitude: Number(plan.city.latitude),
-          longitude: Number(plan.city.longitude),
-          viewMode: 'close',
-          waitForArrival: true,
-        })
-      : await runTool('fly_to_location', {
-          query: plan.city.streetQuery || plan.city.query,
-          viewMode: 'close',
-          waitForArrival: true,
-        });
-    if (!flyLocked(street, plan.city) && (plan.city.streetQuery || plan.city.query)) {
-      if (street?.timedOut) await pause(gen, 3000);
-      street = await runTool('fly_to_location', {
-        query: plan.city.streetQuery || plan.city.query,
-        viewMode: 'close',
-        waitForArrival: true,
-      });
-    }
-    if (!flyLocked(street, plan.city) && hasCoords) {
-      if (overviewSoft) await pause(gen, 6000);
-      street = await runTool('fly_to_location', {
-        latitude: Number(plan.city.latitude),
-        longitude: Number(plan.city.longitude),
-        viewMode: 'close',
-        waitForArrival: true,
-      });
-    }
-    // After a soft-lock overview, arrival waits often still fail — pin street thumbs
-    // from seed coords and kick a non-blocking close fly so the show keeps shoes.
-    if (!flyLocked(street, plan.city) && hasCoords && (overviewSoft || street?.ok === false || street?.timedOut)) {
+    let street;
+    // Soft-lock overview already means arrival waits will likely fail — go straight
+    // to seed thumbs + non-blocking close fly instead of another 56–112s stack.
+    if (overviewSoft && hasCoords) {
       await runTool('fly_to_location', {
         latitude: Number(plan.city.latitude),
         longitude: Number(plan.city.longitude),
@@ -953,6 +1005,42 @@ export function createAutoPilotDirector(options = {}) {
         longitude: Number(plan.city.longitude),
         label: plan.city.label,
       };
+    } else {
+      street = hasCoords
+        ? await runTool('fly_to_location', {
+            latitude: Number(plan.city.latitude),
+            longitude: Number(plan.city.longitude),
+            viewMode: 'close',
+            waitForArrival: true,
+          })
+        : await runTool('fly_to_location', {
+            query: plan.city.streetQuery || plan.city.query,
+            viewMode: 'close',
+            waitForArrival: true,
+          });
+      if (!flyLocked(street, plan.city) && (plan.city.streetQuery || plan.city.query) && !(street?.timedOut && hasCoords)) {
+        if (street?.timedOut) await pause(gen, 3000);
+        street = await runTool('fly_to_location', {
+          query: plan.city.streetQuery || plan.city.query,
+          viewMode: 'close',
+          waitForArrival: true,
+        });
+      }
+      if (!flyLocked(street, plan.city) && hasCoords && (street?.ok === false || street?.timedOut || !flyLocked(street, plan.city))) {
+        await runTool('fly_to_location', {
+          latitude: Number(plan.city.latitude),
+          longitude: Number(plan.city.longitude),
+          viewMode: 'close',
+          waitForArrival: false,
+        });
+        street = {
+          ok: true,
+          softLock: true,
+          latitude: Number(plan.city.latitude),
+          longitude: Number(plan.city.longitude),
+          label: plan.city.label,
+        };
+      }
     }
     if (!alive(gen)) return;
     showStreet(street, plan.city);
@@ -1076,6 +1164,7 @@ export function createAutoPilotDirector(options = {}) {
         let plan = planEpisode(episode, {
           recentCityIds: [...recentCityIds],
           recentGarnishIds: [...recentGarnishIds],
+      currentStop: currentStop ? { ...currentStop } : null,
           usedGarnishIds: visitLog.map((row) => row && row.garnishId).filter(Boolean),
         });
         // Viewer weather desk: honor chat/YouTube city requests first.
@@ -1097,8 +1186,10 @@ export function createAutoPilotDirector(options = {}) {
             );
           }
         }
+        currentStop = plan.city ? { ...plan.city } : null;
         const locked = await runEpisode(gen, plan);
         if (!alive(gen)) break;
+        heartbeatLeader();
         if (locked) recordVisit(plan);
         episode += 1;
       }
@@ -1112,6 +1203,11 @@ export function createAutoPilotDirector(options = {}) {
   const start = () => {
     if (running) {
       return { ok: true, already: true, reply: 'Already on auto-pilot.' };
+    }
+    const claim = claimLeadership();
+    if (!claim.ok) {
+      // Another fresh tab already flies the show — do not start a rival loop.
+      return { ok: true, already: true, yielded: true, reply: 'Already on auto-pilot.' };
     }
     running = true;
     generation += 1;
@@ -1130,6 +1226,7 @@ export function createAutoPilotDirector(options = {}) {
     generation += 1;
     previousGarnish = null;
     void stopOrbit();
+    clearLeaderIfOurs();
     if (wasRunning) bubble(AUTO_PILOT_OFF_REPLY);
     return {
       ok: true,
@@ -1168,6 +1265,9 @@ export function createAutoPilotDirector(options = {}) {
       running,
       episode,
       generation,
+      tabId,
+      leader: readLeader(),
+      isLeader: readLeader()?.tabId === tabId,
       recentCityIds: [...recentCityIds],
       recentGarnishIds: [...recentGarnishIds],
       visitLog: visitLog.slice(-20),

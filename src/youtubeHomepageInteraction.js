@@ -1,5 +1,5 @@
 import { PUBLIC_HELP_REPLY } from './youtubePublicCommandPolicy.js';
-import { parseAutoPilotIntent } from './autoPilotDirector.js';
+import { parseAutoPilotIntent, parseWeatherCityRequest } from './autoPilotDirector.js';
 import { contextualFollowUps, formatUtcTime, FOLLOW_UP_WINDOW_MS } from './voice/nextchat.js';
 import { CLOUDY_HOME_EVENT } from './cloudyHomeLogo.js';
 
@@ -45,13 +45,36 @@ function isConversationActive(comment, currentTime) {
 }
 
 function appendCommentBody(row, comment, documentRef) {
-  const meta = documentRef.createElement('span');
-  meta.className = 'youtube-feed-meta';
-  meta.textContent = `${comment.authorHandle || comment.author}${formatUtcTime(comment.publishedAt) ? ` · ${formatUtcTime(comment.publishedAt)}` : ''}`;
+  // YouTube Top Chat row: avatar | @handle + message (same line).
+  const avatar = documentRef.createElement('span');
+  avatar.className = 'youtube-topchat-avatar';
+  const avatarUrl = safeText(comment.avatarUrl, 500);
+  if (avatarUrl) {
+    const image = documentRef.createElement('img');
+    image.src = avatarUrl;
+    image.alt = '';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    avatar.append(image);
+  } else {
+    avatar.textContent = safeText(comment.authorHandle || comment.author || 'V', 1).replace('@', '').toUpperCase() || 'V';
+  }
+  const content = documentRef.createElement('div');
+  content.className = 'youtube-topchat-line';
+  const handle = documentRef.createElement('span');
+  handle.className = 'youtube-feed-meta youtube-topchat-handle';
+  let who = safeText(comment.authorHandle || comment.author || 'viewer', 80);
+  if (who && !who.startsWith('@')) who = `@${who.replace(/^@+/, '')}`;
+  handle.textContent = who || '@viewer';
   const body = documentRef.createElement('span');
   body.className = 'youtube-feed-text';
   body.textContent = comment.text;
-  row.append(meta, body);
+  content.append(handle, documentRef.createTextNode(' '), body);
+  if (row.classList?.contains?.('youtube-active-conversation')) {
+    row.append(content);
+  } else {
+    row.append(avatar, content);
+  }
 }
 
 function appendConversationReply(row, comment, documentRef, currentTime, { showCountdown = false } = {}) {
@@ -730,6 +753,7 @@ export function createYoutubeHomepageInteraction({
       nextchat?.publishViewerMessage?.({
         author: safeText(message.author, 80) || 'YouTube viewer',
         authorHandle: safeText(message.authorHandle, 80),
+        avatarUrl: safeText(message.avatarUrl, 500),
         text: safeText(message.text, 500),
         metadata: {
           source: 'youtube',
@@ -756,6 +780,7 @@ export function createYoutubeHomepageInteraction({
         id: safeText(message.id, 160),
         author: safeText(message.author, 80) || 'YouTube viewer',
         authorHandle: safeText(message.authorHandle, 80),
+        avatarUrl: safeText(message.avatarUrl, 500),
         text: safeText(message.text, 500),
         publishedAt: safeText(message.publishedAt, 40),
         replyState: actionable ? 'interpreting' : 'display',
@@ -773,6 +798,38 @@ export function createYoutubeHomepageInteraction({
             source: 'youtube-#AI',
             author: safeText(message.authorHandle || message.author, 80),
           });
+        }
+      }
+      // Auto-pilot traveler desk: queue city hops (navigate/weather) instead of fighting the camera.
+      {
+        const director = globalThis.__gevAutoPilot;
+        const hopText = safeText(message.text, 500);
+        const author = safeText(message.authorHandle || message.author, 80);
+        if (
+          director?.isRunning?.()
+          && typeof director.enqueueWeatherRequest === 'function'
+          && hopText
+          && parseWeatherCityRequest(hopText)
+        ) {
+          void director.enqueueWeatherRequest(hopText, { author }).then((queued) => {
+            if (queued?.ok) {
+              setStatus(
+                `YT LIVE · queued auto-pilot hop → ${safeText(queued.city?.label || hopText, 80)} for ${author || 'viewer'}`,
+                'live',
+              );
+              notifyAgentReply({
+                commentId: safeText(message.id, 160),
+                videoId: safeText(message.videoId, 80),
+                generation,
+                replyState: 'replied',
+                replyText: queued.city
+                  ? `Queued next stop: ${queued.city.label} (live weather desk).`
+                  : 'Queued your city on auto-pilot.',
+              });
+            }
+          }).catch(() => {});
+          // Skip direct fly — director owns the camera while traveling.
+          continue;
         }
       }
       await applyMessageActions(message);

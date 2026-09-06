@@ -21,6 +21,20 @@ export const INNERTUBE_SESSION_CACHE_MS = 10 * 60 * 1000;
 export const INNERTUBE_MAX_SESSIONS = 32;
 export const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
+/** Discover the channel's public /live video without OAuth or Data API quota. */
+export async function discoverPublicLiveVideo({ fetchImpl = globalThis.fetch, channel = '@cloudcomputerai' } = {}) {
+  const response = await fetchImpl(`${INNERTUBE_ORIGIN}/${String(channel).replace(/^\/+/, '')}/live`, {
+    headers: { 'User-Agent': INNERTUBE_USER_AGENT, Accept: 'text/html' },
+  });
+  if (!response?.ok) throw innerTubeError('unavailable', 'The public YouTube live page is unavailable.', 503);
+  const html = await readBoundedText(response, INNERTUBE_MAX_HTML_BYTES);
+  const canonical = html.match(/rel=[\"']canonical[\"'][^>]*href=[\"']https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})/i);
+  if (canonical) return canonical[1];
+  const first = html.match(/\"videoId\"\s*:\s*\"([A-Za-z0-9_-]{11})\"/);
+  if (first) return first[1];
+  throw innerTubeError('no-chat', 'No public live video was found for this channel.', 404);
+}
+
 /**
  * @param {string} kind
  * @param {string} message
@@ -144,6 +158,7 @@ export function innerTubeRendererToDataApiItem(renderer, type = 'textMessageEven
     authorDetails: {
       displayName: authorName,
       channelId: String(renderer.authorExternalChannelId || '').trim(),
+      profileImageUrl: String(renderer.authorPhoto?.thumbnails?.at?.(-1)?.url || renderer.authorPhoto?.thumbnails?.[0]?.url || '').trim(),
       isChatModerator: moderator,
       isChatOwner: owner,
     },

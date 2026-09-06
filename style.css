@@ -18042,13 +18042,14 @@ body {
 
 
 /* === GEV_ADMIN_BELOW_CESIUM_CREDITS_PAD_V2 === */
+/* Superseded by GEV_ADMIN_CREDITS_STRIP_SHORT_V1 — keep zero-tall defaults. */
 #gev-admin-credits {
-  padding: 0.55rem 0.65rem 0.45rem !important;
-  gap: 0.5rem !important;
+  padding: 0.1rem 0.25rem 0.05rem !important;
+  gap: 0.12rem !important;
 }
 #gev-admin-credits > #admin-launch {
-  padding: 0.4rem 0.7rem !important;
-  margin: 0 0 0.15rem !important;
+  padding: 0.12rem 0.4rem !important;
+  margin: 0 !important;
 }
 
 
@@ -22675,3 +22676,476 @@ details.hermes-box-diagnostics {
   }
 }
 /* === /GEV_EAST_RAIL_COMMENTS_BESIDE_CLOUDY_V1 === */
+
+/* TOPCHAT-20260906: YouTube Top Chat visual pass. */
+#youtube-comments-panel .youtube-all-comments-card {
+  background: #0f0f0f !important;
+  border: 1px solid #272727 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,.35) !important;
+  overflow: hidden;
+}
+#youtube-comments-panel .youtube-all-comments-card .youtube-chat-window-header {
+  min-height: 44px;
+  padding: 0 14px;
+  background: #0f0f0f;
+  border-bottom: 1px solid #2b2b2b;
+  font-family: Arial, sans-serif;
+}
+#youtube-comments-panel .youtube-all-comments-card .panel-title,
+#youtube-comments-panel .youtube-all-comments-card .youtube-topchat-sort {
+  color: #f1f1f1 !important;
+  -webkit-text-fill-color: #f1f1f1 !important;
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.youtube-topchat-sort { margin-left: auto; opacity: .92; }
+.youtube-topchat-sort span { margin-left: 4px; color: #aaa; font-size: 16px; }
+#youtube-comments-panel .youtube-all-comments-card .panel-divider,
+#youtube-comments-panel .youtube-all-comments-card .panel-collapse-btn,
+#youtube-comments-panel .youtube-all-comments-card .youtube-chat-channel-status,
+#youtube-comments-panel .youtube-all-comments-card .youtube-comments-status { display: none !important; }
+#youtube-comments-panel .youtube-all-comments-card #youtube-comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: min(31vh, 300px);
+  margin: 0;
+  padding: 7px 12px 3px;
+  background: #0f0f0f;
+  scrollbar-color: #4b4b4b #0f0f0f;
+}
+#youtube-comments-panel .youtube-all-comments-card #youtube-comments-list > li.youtube-comment-thread {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-height: 0;
+  margin: 0;
+  padding: 7px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-family: Arial, sans-serif;
+}
+#youtube-comments-panel .youtube-all-comments-card #youtube-comments-list > li.youtube-comment-thread:hover { background: #181818; }
+.youtube-topchat-avatar {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #3d3d3d;
+  color: #f1f1f1;
+  font: 700 12px Arial, sans-serif;
+}
+.youtube-topchat-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.youtube-topchat-content { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#youtube-comments-panel .youtube-all-comments-card .youtube-feed-meta {
+  color: #aaa !important;
+  -webkit-text-fill-color: #aaa !important;
+  font: 12px/1.25 Arial, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#youtube-comments-panel .youtube-all-comments-card .youtube-feed-text {
+  color: #f1f1f1 !important;
+  -webkit-text-fill-color: #f1f1f1 !important;
+  font: 14px/1.35 Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+#youtube-comments-panel .youtube-all-comments-card .youtube-feed-empty {
+  color: #aaa !important;
+  -webkit-text-fill-color: #aaa !important;
+  padding: 18px 4px;
+  font: 13px Arial, sans-serif;
+}
+.youtube-topchat-footer { background: #0f0f0f; border-top: 1px solid #292929; }
+.youtube-subscribers-banner { display: flex; align-items: center; gap: 9px; padding: 9px 13px; color: #ddd; font: 12px/1.2 Arial, sans-serif; }
+.youtube-subscribers-icon { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #272727; color: #aaa; font-size: 11px; }
+.youtube-subscribers-banner strong { display: block; color: #f1f1f1; font-weight: 600; }
+.youtube-subscribers-banner small { display: block; margin-top: 2px; color: #aaa; font-size: 11px; }
+.youtube-subscribers-chevron { margin-left: auto; color: #aaa; font-size: 16px; }
+.youtube-topchat-statusbar { display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 13px; border-top: 1px solid #272727; color: #777; font: 10px/1 Arial, sans-serif; }
+.youtube-topchat-status-dot { width: 5px; height: 5px; border-radius: 50%; background: #3ea6ff; }
+@media (max-width: 720px) {
+  #youtube-comments-panel .youtube-all-comments-card #youtube-comments-list { max-height: min(28vh, 240px); padding-left: 8px; padding-right: 8px; }
+}
+
+/* LOWER-THIRD-20260906: Cloud Computer AI weather desk in globe south aperture. */
+#broadcast-lower-third {
+  position: fixed;
+  left: calc(var(--youtube-mc-band) + clamp(0.75rem, 4vw, 4rem));
+  right: clamp(0.75rem, 4vw, 4rem);
+  bottom: calc(var(--youtube-south-band) - 0.8rem);
+  z-index: 12;
+  pointer-events: none;
+  color: #fff;
+  font-family: Arial, sans-serif;
+  filter: drop-shadow(0 5px 12px rgba(0,0,0,.4));
+}
+.broadcast-lower-third-main { display: grid; grid-template-columns: minmax(8rem, 18%) minmax(0, 1fr) auto; align-items: stretch; min-height: 4.35rem; background: linear-gradient(90deg, #071c2d 0%, #0a4770 50%, #081b2c 100%); border: 1px solid rgba(173,224,255,.65); border-left: 5px solid #e65037; }
+.broadcast-lower-third-brand { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 5px 10px; background: rgba(0,10,20,.55); border-right: 1px solid rgba(173,224,255,.35); }
+.broadcast-brand-crop { display: block; width: 9rem; max-width: 100%; height: 2.25rem; overflow: hidden; }
+.broadcast-brand-crop img { display: block; width: 9rem; height: 5.1rem; max-width: none; object-fit: cover; object-position: left top; }
+.broadcast-brand-live { color: #ffdb6d; font-size: 9px; font-weight: 800; letter-spacing: .16em; }
+.broadcast-lower-third-story { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 3px; padding: 5px 14px; }
+.broadcast-lower-third-kicker { color: #b8e8ff; font-size: 9px; font-weight: 800; letter-spacing: .14em; }
+.broadcast-lower-third-story strong { overflow: hidden; color: #fff; font-size: clamp(13px, 1.7vw, 21px); line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.broadcast-lower-third-city { color: #d9f4ff; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.broadcast-lower-third-metrics { display: flex; align-items: center; gap: 13px; padding: 0 13px; background: rgba(1,11,20,.48); }
+.broadcast-lower-third-metrics span { display: flex; min-width: 3.7rem; flex-direction: column; gap: 2px; text-align: right; }
+.broadcast-lower-third-metrics b { color: #fff; font-size: 15px; white-space: nowrap; }
+.broadcast-lower-third-metrics small { color: #a9d8ed; font-size: 8px; font-weight: 800; letter-spacing: .12em; }
+.broadcast-lower-third-ticker { min-height: 1.15rem; padding: 3px 10px; overflow: hidden; background: #07131d; border: 1px solid rgba(173,224,255,.32); border-top: 0; color: #c5e7f4; font-size: 10px; letter-spacing: .03em; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) {
+  #broadcast-lower-third { left: 0.6rem; right: 0.6rem; bottom: calc(var(--youtube-south-band) - 0.3rem); }
+  .broadcast-lower-third-main { grid-template-columns: 7rem minmax(0, 1fr); min-height: 3.8rem; }
+  .broadcast-brand-crop, .broadcast-brand-crop img { width: 6.4rem; }
+  .broadcast-brand-crop { height: 1.8rem; }
+  .broadcast-brand-crop img { height: 3.6rem; }
+  .broadcast-lower-third-metrics { display: none; }
+}
+
+/* TOPCHAT-20260906 DOM compatibility: avatar is an overlay so meta/text remain stable children. */
+#youtube-comments-panel .youtube-all-comments-card #youtube-comments-list > li.youtube-comment-thread { position: relative; display: block; padding-left: 40px; }
+#youtube-comments-panel .youtube-all-comments-card .youtube-topchat-avatar { position: absolute; left: 2px; top: 7px; }
+#youtube-comments-panel .youtube-all-comments-card .youtube-feed-meta,
+#youtube-comments-panel .youtube-all-comments-card .youtube-feed-text { display: block; }
+
+/* === GEV_LOWER_THIRD_NARROW_V1 === */
+/* Keep the weather desk inside the Cesium aperture — not under left/east rails. */
+#broadcast-lower-third {
+  left: calc(
+    var(--youtube-mc-band, 330px)
+    + max(
+      0px,
+      (100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - min(34rem, calc(100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - 2rem))) / 2
+    )
+  ) !important;
+  right: auto !important;
+  width: min(
+    34rem,
+    calc(100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - 2rem)
+  ) !important;
+  max-width: min(
+    34rem,
+    calc(100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - 2rem)
+  ) !important;
+  bottom: calc(var(--youtube-south-band, 4rem) + 0.35rem) !important;
+  box-sizing: border-box !important;
+}
+.broadcast-lower-third-main {
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto !important;
+  min-height: 3.6rem !important;
+}
+.broadcast-brand-crop {
+  width: 7rem !important;
+  height: 1.85rem !important;
+}
+.broadcast-brand-crop img {
+  width: 7rem !important;
+  height: 3.9rem !important;
+}
+.broadcast-lower-third-story strong {
+  font-size: clamp(12px, 1.35vw, 17px) !important;
+}
+.broadcast-lower-third-metrics {
+  gap: 8px !important;
+  padding: 0 8px !important;
+}
+.broadcast-lower-third-metrics span {
+  min-width: 3rem !important;
+}
+@media (max-width: 1100px) {
+  #broadcast-lower-third {
+    width: min(
+      28rem,
+      calc(100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - 1.5rem)
+    ) !important;
+    max-width: min(
+      28rem,
+      calc(100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - 1.5rem)
+    ) !important;
+  }
+  .broadcast-lower-third-metrics { display: none !important; }
+  .broadcast-lower-third-main {
+    grid-template-columns: 6.5rem minmax(0, 1fr) !important;
+  }
+}
+/* === /GEV_LOWER_THIRD_NARROW_V1 === */
+
+/* === GEV_CESIUM_ION_LOGO_TINY_V1 === */
+/* Cesium Ion mark must read smaller than ADMIN (10px mono). */
+#gev-admin-credits > #cesium-credits .cesium-credit-logoContainer,
+#cesium-credits .cesium-credit-logoContainer {
+  display: inline-flex !important;
+  align-items: center !important;
+  max-height: 8px !important;
+  height: 8px !important;
+  line-height: 8px !important;
+  overflow: hidden !important;
+  vertical-align: middle !important;
+}
+#gev-admin-credits > #cesium-credits .cesium-credit-logoContainer img,
+#gev-admin-credits > #cesium-credits .cesium-credit-logoContainer svg,
+#cesium-credits .cesium-credit-logoContainer img,
+#cesium-credits .cesium-credit-logoContainer svg,
+#cesium-credits img[alt*="Cesium" i],
+#cesium-credits img[src*="cesium" i],
+#cesium-credits a img {
+  max-height: 8px !important;
+  height: 8px !important;
+  width: auto !important;
+  max-width: 4.5rem !important;
+  object-fit: contain !important;
+  vertical-align: middle !important;
+}
+#gev-admin-credits > #cesium-credits {
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+}
+#gev-admin-credits > #admin-launch,
+#gev-admin-credits > .admin-launch {
+  font-size: 10px !important;
+}
+/* === /GEV_CESIUM_ION_LOGO_TINY_V1 === */
+
+/* === GEV_ADMIN_CREDITS_STRIP_SHORT_V1 === */
+/* Extremely short Cesium + ADMIN credit strip (no tall pad/band). */
+#gev-admin-credits {
+  padding: 0.1rem 0.25rem 0.05rem !important;
+  gap: 0.12rem !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+  height: auto !important;
+  line-height: 1 !important;
+}
+#gev-admin-credits > #cesium-credits {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: 8px !important;
+  line-height: 1 !important;
+  max-height: 12px !important;
+  white-space: nowrap !important;
+}
+#gev-admin-credits > #cesium-credits .cesium-credit-logoContainer,
+#gev-admin-credits > #cesium-credits .cesium-credit-textContainer,
+#gev-admin-credits > #cesium-credits .cesium-credit-expand-link {
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1 !important;
+  vertical-align: middle !important;
+}
+#gev-admin-credits > #cesium-credits .cesium-credit-logoContainer,
+#gev-admin-credits > #cesium-credits .cesium-credit-logoContainer img,
+#gev-admin-credits > #cesium-credits .cesium-credit-logoContainer svg,
+#gev-admin-credits > #cesium-credits img {
+  max-height: 7px !important;
+  height: 7px !important;
+  width: auto !important;
+}
+#gev-admin-credits > #admin-launch,
+#gev-admin-credits > .admin-launch {
+  margin: 0 !important;
+  padding: 0.12rem 0.4rem !important;
+  min-height: 0 !important;
+  height: auto !important;
+  font-size: 9px !important;
+  line-height: 1 !important;
+  letter-spacing: 1.6px !important;
+  gap: 4px !important;
+}
+#gev-admin-credits > #admin-launch .admin-launch-dot,
+#gev-admin-credits > .admin-launch .admin-launch-dot {
+  width: 4px !important;
+  height: 4px !important;
+}
+/* Kill earlier tall pad overrides on this cluster */
+#gev-admin-credits {
+  padding-top: 0.1rem !important;
+  padding-bottom: 0.05rem !important;
+}
+/* === /GEV_ADMIN_CREDITS_STRIP_SHORT_V1 === */
+
+/* === GEV_TOPCHAT_PIXEL_V2 === */
+/* Beat #admin-stamp-stack #youtube-comments-panel * HUD mono/gold rules. */
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card,
+#youtube-comments-panel .youtube-all-comments-card {
+  background: #0f0f0f !important;
+  border: 1px solid #272727 !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  font-family: Roboto, Arial, Helvetica, sans-serif !important;
+  color: #fff !important;
+  text-shadow: none !important;
+  -webkit-text-fill-color: unset !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card *,
+#youtube-comments-panel .youtube-all-comments-card * {
+  font-family: Roboto, Arial, Helvetica, sans-serif !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-chat-window-header,
+#youtube-comments-panel .youtube-all-comments-card .youtube-chat-window-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  min-height: 48px !important;
+  padding: 0 12px !important;
+  background: #0f0f0f !important;
+  border-bottom: 1px solid #272727 !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-topchat-title,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .panel-title,
+#youtube-comments-panel .youtube-all-comments-card .panel-title {
+  color: #f1f1f1 !important;
+  -webkit-text-fill-color: #f1f1f1 !important;
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  margin: 0 !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-topchat-sort,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-comments-count,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .panel-divider,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .panel-collapse-btn,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-chat-channel-status,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .hermes-agent-header,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card #youtube-comments-status,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card #hermes-agent-title,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card #hermes-agent-status {
+  display: none !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card #youtube-comments-list,
+#youtube-comments-panel .youtube-all-comments-card #youtube-comments-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 8px 0 !important;
+  background: #0f0f0f !important;
+  max-height: min(36vh, 340px) !important;
+  overflow-y: auto !important;
+  list-style: none !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card #youtube-comments-list > li.youtube-comment-thread,
+#youtube-comments-panel .youtube-all-comments-card #youtube-comments-list > li.youtube-comment-thread {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+  margin: 0 !important;
+  padding: 4px 16px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card #youtube-comments-list > li.youtube-comment-thread:hover {
+  background: rgba(255,255,255,0.04) !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-topchat-avatar,
+#youtube-comments-panel .youtube-all-comments-card .youtube-topchat-avatar {
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  flex: 0 0 24px !important;
+  width: 24px !important;
+  height: 24px !important;
+  margin-top: 2px !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  background: #3f3f3f !important;
+  display: grid !important;
+  place-items: center !important;
+  color: #f1f1f1 !important;
+  font: 700 11px/1 Roboto, Arial, sans-serif !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-topchat-avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-topchat-line,
+#youtube-comments-panel .youtube-all-comments-card .youtube-topchat-line {
+  display: block !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  color: #fff !important;
+  font: 13px/20px Roboto, Arial, sans-serif !important;
+  overflow-wrap: anywhere !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-topchat-handle,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-feed-meta,
+#youtube-comments-panel .youtube-all-comments-card .youtube-feed-meta {
+  display: inline !important;
+  color: #aaa !important;
+  -webkit-text-fill-color: #aaa !important;
+  font: 13px/20px Roboto, Arial, sans-serif !important;
+  font-weight: 500 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-feed-text,
+#youtube-comments-panel .youtube-all-comments-card .youtube-feed-text {
+  display: inline !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  font: 13px/20px Roboto, Arial, sans-serif !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-topchat-footer,
+#youtube-comments-panel .youtube-all-comments-card .youtube-topchat-footer {
+  background: #0f0f0f !important;
+  border-top: 1px solid #272727 !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-subscribers-banner {
+  background: #212121 !important;
+  margin: 8px 12px !important;
+  border-radius: 8px !important;
+  color: #fff !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card .youtube-topchat-statusbar {
+  color: #aaa !important;
+  -webkit-text-fill-color: #aaa !important;
+  font: 12px/1 Roboto, Arial, sans-serif !important;
+}
+
+/* Soften Live Comments In Progress so it stops reading as a second terminal */
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card {
+  background: #0f0f0f !important;
+  border: 1px solid #272727 !important;
+  border-radius: 10px !important;
+  font-family: Roboto, Arial, sans-serif !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card .youtube-chat-col-title,
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card .youtube-comments-status,
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card .youtube-comments-count {
+  color: #f1f1f1 !important;
+  -webkit-text-fill-color: #f1f1f1 !important;
+  font-family: Roboto, Arial, sans-serif !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card .youtube-chat-col-title {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card .youtube-comments-status {
+  color: #aaa !important;
+  -webkit-text-fill-color: #aaa !important;
+  font-size: 12px !important;
+}
+/* === /GEV_TOPCHAT_PIXEL_V2 === */

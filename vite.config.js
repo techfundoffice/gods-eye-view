@@ -58,6 +58,7 @@ import { createYoutubeCommentHarnessMiddleware } from './src/youtubeCommentHarne
 import { createHermesBoxChatMiddleware } from './src/hermesBoxChatServer.js';
 import { createYoutubeLiveMiddleware } from './src/youtubeLiveServer.js';
 import { createYoutubeInnerTubeChatMiddleware } from './src/youtubeInnerTubeChatServer.js';
+import { createYoutubeInnerTubeChat, discoverPublicLiveVideo } from './src/youtubeInnerTubeChat.js';
 import { createYoutubeHomepageChatMiddleware } from './src/youtubeHomepageChatServer.js';
 import { createYoutubePublicCommandRuntime } from './src/youtubePublicCommandRuntime.js';
 import { createHermesHarnessController } from './src/hermesHarnessController.js';
@@ -7736,6 +7737,8 @@ export function youtubeProxy({
     ingest: commentIngest,
     commandRuntime,
     getOwnerCall,
+    innerTubeChat: createYoutubeInnerTubeChat(),
+    discoverInnerTubeVideo: () => discoverPublicLiveVideo({ channel: '@cloudcomputerai' }),
   });
   const envStreamKey = String(process.env.YOUTUBE_STREAM_KEY || '').trim();
   let autoGoLiveRetryTimer = null;
