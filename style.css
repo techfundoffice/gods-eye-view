@@ -22764,8 +22764,12 @@ details.hermes-box-diagnostics {
   margin: 0 !important;
   padding: 0.35rem 0 0 !important;
   box-sizing: border-box !important;
+  width: 100% !important;
+  height: 11.35rem !important;
+  min-height: 11.35rem !important;
+  max-height: 11.35rem !important;
   gap: 0 !important;
-  overflow: hidden !important;
+  overflow: visible !important;
   background: transparent !important;
 }
 
@@ -22775,15 +22779,14 @@ details.hermes-box-diagnostics {
   display: block !important;
   width: 100% !important;
   max-width: none !important;
-  height: calc(100% - 0.35rem) !important;
-  max-height: none !important;
+  height: 11rem !important;
+  max-height: 11rem !important;
   margin: 0 !important;
   padding: 0 !important;
   object-fit: contain !important;
   object-position: center top !important;
   background: transparent !important;
-  transform: scale(1.05);
-  transform-origin: top center;
+  transform: none !important;
 }
 /* === /GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 === */
 

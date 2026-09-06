@@ -19,12 +19,14 @@ test('right-navigation Cloudy slot keeps only enough top inset to avoid clipping
     /\/\* === GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 ===[\s\S]*?\/\* === \/GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 === \*\//,
   )?.[0] || '';
   assert.match(block, /#hermes-box-chat #hermes-box-logo-slot[\s\S]*padding:\s*0\.35rem 0 0\s*!important/);
-  assert.match(block, /height:\s*calc\(100% - 0\.35rem\)\s*!important/);
-  assert.match(block, /overflow:\s*hidden\s*!important/);
+  assert.match(block, /height:\s*11\.35rem\s*!important/);
+  assert.match(block, /min-height:\s*11\.35rem\s*!important/);
+  assert.match(block, /max-height:\s*11\.35rem\s*!important/);
+  assert.match(block, /overflow:\s*visible\s*!important/);
   assert.match(block, /img\[src\*="\/cloud-expressions\/"\][\s\S]*object-fit:\s*contain\s*!important/);
   assert.match(block, /object-position:\s*center top\s*!important/);
-  assert.match(block, /transform:\s*scale\(1\.05\)/);
-  assert.match(block, /transform-origin:\s*top center/);
+  assert.match(block, /height:\s*11rem\s*!important/);
+  assert.match(block, /transform:\s*none\s*!important/);
 });
 
 function fakeClock() {
