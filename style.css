@@ -19355,6 +19355,7 @@ nav.left-yt-chrome {
   --gev-home-video-height: 0px;
   --gev-home-video-sm: 320px;
   --gev-home-video-md: 560px;
+  --broadcast-lower-third-height: 5rem;
 }
 
 /* The title group is auto-width; the player row can be wider than it, so the
@@ -19647,7 +19648,11 @@ nav.left-yt-chrome {
 body.cockpit-mode .gev-home-video-rail,
 body.scene-playback-mode .gev-home-video-rail,
 body.recording-mode .gev-home-video-rail,
-body.ui-clean-view .gev-home-video-rail {
+body.ui-clean-view .gev-home-video-rail,
+body.cockpit-mode #gev-screenshot-player-anchor,
+body.scene-playback-mode #gev-screenshot-player-anchor,
+body.recording-mode #gev-screenshot-player-anchor,
+body.ui-clean-view #gev-screenshot-player-anchor {
   display: none !important;
 }
 
@@ -22891,25 +22896,63 @@ details.hermes-box-diagnostics {
 
 /* === GEV_LOWER_THIRD_NARROW_V1 === */
 /* Keep the weather desk inside the Cesium aperture — not under left/east rails. */
-#broadcast-lower-third {
-  left: calc(
+:root {
+  --gev-south-aperture-left: calc(
     var(--youtube-mc-band, 330px)
     + max(
       0px,
       (100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - min(34rem, calc(100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - 2rem))) / 2
     )
-  ) !important;
+  );
+  --gev-south-aperture-width: min(
+    34rem,
+    calc(100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - 2rem)
+  );
+}
+
+#broadcast-lower-third {
+  left: var(--gev-south-aperture-left) !important;
   right: auto !important;
-  width: min(
-    34rem,
-    calc(100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - 2rem)
-  ) !important;
-  max-width: min(
-    34rem,
-    calc(100vw - var(--youtube-mc-band, 330px) - var(--youtube-east-band, 18rem) - 2rem)
-  ) !important;
+  width: var(--gev-south-aperture-width) !important;
+  max-width: var(--gev-south-aperture-width) !important;
   bottom: calc(var(--youtube-south-band, 4rem) + 0.35rem) !important;
   box-sizing: border-box !important;
+}
+
+#gev-screenshot-player-anchor {
+  position: fixed;
+  left: var(--gev-south-aperture-left);
+  bottom: calc(
+    var(--youtube-south-band, 4rem)
+    + 0.35rem
+    + var(--broadcast-lower-third-height, 5rem)
+    + 2px
+  );
+  z-index: 13;
+  width: var(--gev-south-aperture-width);
+  max-width: var(--gev-south-aperture-width);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+#gev-screenshot-player-anchor > #gev-screenshot-player {
+  max-width: 100%;
+  gap: 3px;
+  padding: 5px 5px 3px;
+  pointer-events: auto;
+}
+
+@media (max-width: 720px) {
+  #broadcast-lower-third,
+  #gev-screenshot-player-anchor {
+    left: 0.6rem !important;
+    right: 0.6rem !important;
+    width: auto !important;
+    max-width: none !important;
+  }
 }
 .broadcast-lower-third-main {
   grid-template-columns: 7.5rem minmax(0, 1fr) auto !important;

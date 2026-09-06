@@ -150,8 +150,6 @@ function publicFeedBody(identity, extras = {}) {
     commands: [],
     ...extras,
   };
-  youtubeHomepageChatMiddleware.getBinding = () => ({ ...lastBinding });
-  return youtubeHomepageChatMiddleware;
 }
 
 /**
@@ -506,4 +504,6 @@ export function createYoutubeHomepageChatMiddleware({
       }));
     }
   };
+  youtubeHomepageChatMiddleware.getBinding = () => ({ ...lastBinding });
+  return youtubeHomepageChatMiddleware;
 }

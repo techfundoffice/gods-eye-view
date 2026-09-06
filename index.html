@@ -26,6 +26,29 @@
     </div>
     <div class="broadcast-lower-third-ticker" data-broadcast-ticker>Local time · World weather desk · Forecast updating</div>
   </section>
+  <div id="gev-screenshot-player-anchor">
+    <section id="gev-screenshot-player" class="gev-home-video" data-size="md" data-minimized="false" aria-label="Screenshot player">
+      <div class="gev-home-video-window-bar">
+        <span>SCREENSHOT PLAYER</span>
+        <button type="button" data-home-video-minimize aria-expanded="true" title="Minimize screenshot player" aria-label="Minimize screenshot player">—</button>
+      </div>
+      <div class="gev-home-video-frame">
+        <div id="gev-screenshot-player-mount" class="gev-home-video-mount" aria-live="polite"></div>
+      </div>
+      <div class="gev-home-video-bar">
+        <span class="gev-screenshot-player-format">1920 × 1080 · PNG/JPEG</span>
+        <div class="gev-home-video-sizes" role="group" aria-label="Screenshot player size">
+          <button class="scene-btn" type="button" data-home-video-size="sm" aria-pressed="false" title="Small">S</button>
+          <button class="scene-btn" type="button" data-home-video-size="md" aria-pressed="true" title="Medium">M</button>
+          <button class="scene-btn" type="button" data-home-video-size="lg" aria-pressed="false" title="Fullscreen">L</button>
+        </div>
+      </div>
+      <p id="gev-screenshot-player-status" class="gev-home-video-status" role="status" aria-live="polite"></p>
+      <p id="gev-screenshot-player-now" class="gev-home-video-now"></p>
+      <ol id="gev-screenshot-player-queue" class="gev-home-video-queue" aria-label="Screenshot playlist up next" hidden></ol>
+      <p class="gev-home-video-hint">SCREENSHOT PLAYER · LOOPING PLAYLIST</p>
+    </section>
+  </div>
   <div id="world-overlay-root" aria-hidden="true">
     <canvas id="world-overlay-canvas"></canvas>
   </div>
@@ -125,27 +148,6 @@
         <p class="gev-home-video-hint">VIDEO PLAYER 2 · CLONE OF PLAYER 1</p>
       </section>
 
-      <section id="gev-screenshot-player" class="gev-home-video" data-size="md" data-minimized="false" aria-label="Screenshot player">
-        <div class="gev-home-video-window-bar">
-          <span>SCREENSHOT PLAYER</span>
-          <button type="button" data-home-video-minimize aria-expanded="true" title="Minimize screenshot player" aria-label="Minimize screenshot player">—</button>
-        </div>
-        <div class="gev-home-video-frame">
-          <div id="gev-screenshot-player-mount" class="gev-home-video-mount" aria-live="polite"></div>
-        </div>
-        <div class="gev-home-video-bar">
-          <span class="gev-screenshot-player-format">1920 × 1080 · PNG/JPEG</span>
-          <div class="gev-home-video-sizes" role="group" aria-label="Screenshot player size">
-            <button class="scene-btn" type="button" data-home-video-size="sm" aria-pressed="false" title="Small">S</button>
-            <button class="scene-btn" type="button" data-home-video-size="md" aria-pressed="true" title="Medium">M</button>
-            <button class="scene-btn" type="button" data-home-video-size="lg" aria-pressed="false" title="Fullscreen">L</button>
-          </div>
-        </div>
-        <p id="gev-screenshot-player-status" class="gev-home-video-status" role="status" aria-live="polite"></p>
-        <p id="gev-screenshot-player-now" class="gev-home-video-now"></p>
-        <ol id="gev-screenshot-player-queue" class="gev-home-video-queue" aria-label="Screenshot playlist up next" hidden></ol>
-        <p class="gev-home-video-hint">SCREENSHOT PLAYER · LOOPING PLAYLIST</p>
-      </section>
     </div>
   </div>
 

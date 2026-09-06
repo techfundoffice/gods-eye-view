@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   SCREENSHOT_PLAYER_DEFAULT_SIZE,
   SCREENSHOT_PLAYER_ROOT_ID,
@@ -38,4 +39,22 @@ test('queue lists every remaining slide in playback order', () => {
   const playlist = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   assert.deepEqual(orderedScreenshotQueue(playlist, 1).map((item) => item.id), ['c', 'a']);
   assert.deepEqual(orderedScreenshotQueue([playlist[0]], 0), []);
+});
+
+test('Screenshot Player is anchored above the Weather Desk, not inside the top media rail', () => {
+  const html = readFileSync('index.html', 'utf8');
+  const css = readFileSync('style.css', 'utf8');
+  assert.match(
+    html,
+    /id="broadcast-lower-third"[\s\S]*id="gev-screenshot-player-anchor"[\s\S]*id="gev-screenshot-player"/,
+  );
+  assert.ok(
+    html.indexOf('id="gev-screenshot-player-anchor"') < html.indexOf('class="gev-home-video-rail"'),
+    'the bottom anchor must be outside and before the title-bar media rail',
+  );
+  assert.match(css, /#gev-screenshot-player-anchor\s*\{[\s\S]*position:\s*fixed/);
+  assert.match(css, /var\(--broadcast-lower-third-height,\s*5rem\)/);
+  assert.match(css, /var\(--broadcast-lower-third-height,\s*5rem\)[\s\S]*\+\s*2px/);
+  assert.match(css, /#gev-screenshot-player-anchor > #gev-screenshot-player\s*\{[\s\S]*padding:\s*5px 5px 3px/);
+  assert.match(css, /body\.recording-mode #gev-screenshot-player-anchor/);
 });

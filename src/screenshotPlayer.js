@@ -57,6 +57,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   const queueEl = doc.getElementById(`${SCREENSHOT_PLAYER_ROOT_ID}-queue`);
   const sizeButtons = [...root.querySelectorAll('[data-home-video-size]')];
   const minimizeButton = root.querySelector('[data-home-video-minimize]');
+  const weatherDesk = doc.getElementById('broadcast-lower-third');
   const win = doc.defaultView || globalThis;
   let size = readScreenshotSize(win.localStorage);
   let previousFloatSize = size;
@@ -71,6 +72,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   let loadSequence = 0;
   let refreshing = false;
   let stopped = false;
+  let weatherDeskObserver = null;
 
   const layers = [0, 1].map((index) => {
     const image = doc.createElement('img');
@@ -84,6 +86,13 @@ export function initScreenshotPlayer(doc = globalThis.document) {
     if (!statusEl) return;
     statusEl.textContent = text || '';
     statusEl.dataset.tone = tone;
+  };
+
+  const publishWeatherDeskHeight = () => {
+    const height = Math.ceil(weatherDesk?.getBoundingClientRect?.().height || 0);
+    if (height > 0) {
+      doc.documentElement.style.setProperty('--broadcast-lower-third-height', `${height}px`);
+    }
   };
 
   const renderSize = () => {
@@ -263,6 +272,11 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   root.addEventListener('click', onClick);
   doc.addEventListener('fullscreenchange', onFullscreenChange);
   doc.addEventListener(SCREENSHOT_PLAYER_UPDATED_EVENT, refresh);
+  publishWeatherDeskHeight();
+  if (weatherDesk && typeof win.ResizeObserver === 'function') {
+    weatherDeskObserver = new win.ResizeObserver(publishWeatherDeskHeight);
+    weatherDeskObserver.observe(weatherDesk);
+  }
   renderSize();
   renderMinimized();
   renderDetails();
@@ -279,6 +293,8 @@ export function initScreenshotPlayer(doc = globalThis.document) {
       root.removeEventListener('click', onClick);
       doc.removeEventListener('fullscreenchange', onFullscreenChange);
       doc.removeEventListener(SCREENSHOT_PLAYER_UPDATED_EVENT, refresh);
+      weatherDeskObserver?.disconnect();
+      doc.documentElement.style.removeProperty('--broadcast-lower-third-height');
       for (const layer of layers) layer.onload = null;
       mount.replaceChildren();
       if (mountedController === controller) mountedController = null;

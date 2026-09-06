@@ -599,7 +599,7 @@ export function createAutoPilotDirector(options = {}) {
   // fight Cesium (soft-lock storms, frozen episodes, empty chat). Leader
   // election via localStorage + BroadcastChannel keeps a single loop alive.
   const LEADER_KEY = 'gev:auto-pilot-leader';
-  const LEADER_TTL_MS = 90000;
+  const LEADER_TTL_MS = 210000; // GEV_AP_LEADER_HEARTBEAT_V1 episodes ~160s
   const tabId = `ap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   let leaderChannel = null;
   try { leaderChannel = new BroadcastChannel('gev-auto-pilot'); } catch { /* ignore */ }
@@ -637,7 +637,15 @@ export function createAutoPilotDirector(options = {}) {
   const claimLeadership = () => {
     const cur = readLeader();
     const age = cur?.at != null ? Date.now() - Number(cur.at) : Infinity;
-    if (cur?.tabId && cur.tabId !== tabId && Number.isFinite(age) && age < LEADER_TTL_MS) {
+    // HMR remount leaves a ghost leader tabId with no loop. Session wants
+    // the show on — steal after 25s so the traveler does not go dark.
+    let ttl = LEADER_TTL_MS;
+    try {
+      if (globalThis.window?.sessionStorage?.getItem?.('gev:auto-pilot') === 'on') {
+        ttl = Math.min(ttl, 25000);
+      }
+    } catch { /* ignore */ }
+    if (cur?.tabId && cur.tabId !== tabId && Number.isFinite(age) && age < ttl) {
       return { ok: false, reason: 'other-leader', leader: cur };
     }
     writeLeader({ tabId, at: Date.now() });
@@ -738,7 +746,15 @@ export function createAutoPilotDirector(options = {}) {
   const pause = async (gen, ms) => {
     const wait = Math.max(0, Number(ms) || 0);
     if (!wait || !alive(gen)) return;
-    await sleepFn(wait);
+    // Keep leader lease fresh during long city holds (~160s episodes).
+    const slice = 15000;
+    let left = wait;
+    while (left > 0 && alive(gen)) {
+      heartbeatLeader();
+      const step = Math.min(slice, left);
+      await sleepFn(step);
+      left -= step;
+    }
   };
 
   const lockDistanceKm = (result, city) => {
@@ -1161,37 +1177,48 @@ export function createAutoPilotDirector(options = {}) {
   const loop = async (gen) => {
     try {
       while (alive(gen) && episode < maxEpisodes) {
-        let plan = planEpisode(episode, {
-          recentCityIds: [...recentCityIds],
-          recentGarnishIds: [...recentGarnishIds],
-      currentStop: currentStop ? { ...currentStop } : null,
-          usedGarnishIds: visitLog.map((row) => row && row.garnishId).filter(Boolean),
-        });
-        // Viewer weather desk: honor chat/YouTube city requests first.
-        if (weatherQueue.length) {
-          const req = weatherQueue.shift();
-          if (req?.city) {
-            plan = {
-              ...plan,
-              city: req.city,
-              question: `You asked for weather in ${req.city.label}. Comment another city anytime.`,
-              cta: `Like + subscribe for 24/7 Earth weather. Comment the next city.`,
-              fromWeatherRequest: true,
-              requester: req.author || '',
-            };
-            bubble(
-              req.author
-                ? `@${req.author} asked for weather in ${req.city.label} — taking us there.`
-                : `Chat asked for weather in ${req.city.label} — taking us there.`,
-            );
+        try {
+          let plan = planEpisode(episode, {
+            recentCityIds: [...recentCityIds],
+            recentGarnishIds: [...recentGarnishIds],
+            currentStop: currentStop ? { ...currentStop } : null,
+            usedGarnishIds: visitLog.map((row) => row && row.garnishId).filter(Boolean),
+          });
+          // Viewer weather desk: honor chat/YouTube city requests first.
+          if (weatherQueue.length) {
+            const req = weatherQueue.shift();
+            if (req?.city) {
+              plan = {
+                ...plan,
+                city: req.city,
+                question: `You asked for weather in ${req.city.label}. Comment another city anytime.`,
+                cta: `Like + subscribe for 24/7 Earth weather. Comment the next city.`,
+                fromWeatherRequest: true,
+                requester: req.author || '',
+              };
+              bubble(
+                req.author
+                  ? `@${req.author} asked for weather in ${req.city.label} — taking us there.`
+                  : `Chat asked for weather in ${req.city.label} — taking us there.`,
+              );
+            }
           }
+          currentStop = plan.city ? { ...plan.city } : null;
+          const locked = await runEpisode(gen, plan);
+          if (!alive(gen)) break;
+          heartbeatLeader();
+          if (locked) recordVisit(plan);
+          episode += 1;
+        } catch (err) {
+          // One bad hop must not end the live show.
+          if (!alive(gen)) break;
+          try {
+            bubble('Soft orbit — recovering the next hop.');
+          } catch { /* ignore */ }
+          heartbeatLeader();
+          episode += 1;
+          await pause(gen, 5000);
         }
-        currentStop = plan.city ? { ...plan.city } : null;
-        const locked = await runEpisode(gen, plan);
-        if (!alive(gen)) break;
-        heartbeatLeader();
-        if (locked) recordVisit(plan);
-        episode += 1;
       }
     } finally {
       if (gen === generation) {
@@ -1256,6 +1283,21 @@ export function createAutoPilotDirector(options = {}) {
     );
     return { ok: true, city, queueLength: weatherQueue.length };
   };
+
+  // Sess watchdog (GEV_AP_LEADER_HEARTBEAT_V1): HMR remount or ghost leader
+  // can leave gev:auto-pilot=on with running=false. Reclaim after lease ages.
+  try {
+    globalThis.setInterval?.(() => {
+      try {
+        if (running) return;
+        if (globalThis.window?.sessionStorage?.getItem?.('gev:auto-pilot') !== 'on') return;
+        const cur = readLeader();
+        const age = cur?.at != null ? Date.now() - Number(cur.at) : Infinity;
+        if (cur?.tabId && cur.tabId !== tabId && Number.isFinite(age) && age < 25000) return;
+        start();
+      } catch { /* ignore */ }
+    }, 20000);
+  } catch { /* ignore */ }
 
   return {
     start,
