@@ -22754,42 +22754,6 @@ details.hermes-box-diagnostics {
 }
 /* === /GEV_EAST_RAIL_COMMENTS_BESIDE_CLOUDY_V1 === */
 
-/* === GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 ===
-   The expression SVGs include a small amount of canvas around Cloudy. Keep
-   the navigation slot itself flush and crop that intrinsic canvas so the
-   mascot, rather than the SVG background, owns the available footprint. */
-#admin-stamp-stack #youtube-comments-panel #hermes-box-logo-slot,
-#youtube-comments-panel #hermes-box-logo-slot,
-#hermes-box-chat #hermes-box-logo-slot {
-  margin: 0 !important;
-  padding: 0.35rem 0 0 !important;
-  box-sizing: border-box !important;
-  width: 100% !important;
-  height: 11.35rem !important;
-  min-height: 11.35rem !important;
-  max-height: 11.35rem !important;
-  gap: 0 !important;
-  overflow: visible !important;
-  background: transparent !important;
-}
-
-#admin-stamp-stack #youtube-comments-panel #hermes-box-logo-slot > img[data-hermes-task-logo-managed="true"],
-#youtube-comments-panel #hermes-box-logo-slot > img[data-hermes-task-logo-managed="true"],
-#hermes-box-logo-slot > img[src*="/cloud-expressions/"] {
-  display: block !important;
-  width: 100% !important;
-  max-width: none !important;
-  height: 11rem !important;
-  max-height: 11rem !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  object-fit: contain !important;
-  object-position: center top !important;
-  background: transparent !important;
-  transform: none !important;
-}
-/* === /GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 === */
-
 /* TOPCHAT-20260906: YouTube Top Chat visual pass. */
 #youtube-comments-panel .youtube-all-comments-card {
   background: #0f0f0f !important;
@@ -23492,3 +23456,61 @@ body > #cesium-credits,
   animation-duration: var(--gev-screenshot-ticker-duration) !important;
 }
 /* === /GEV_SCREENSHOT_TICKER_CNBC_SPEED_V1 === */
+
+/* === GEV_EAST_RAIL_SINGLE_COLUMN_V1 ===
+   Final cascade authority: compact the right rail to an 8px rhythm and keep
+   Hermes, Live Comments, and Top Chat in one full-width scrolling column. */
+#admin-stamp-stack #youtube-comments-panel .youtube-comments-panel-inner {
+  gap: 8px !important;
+  padding: 8px !important;
+  box-sizing: border-box !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel .youtube-chat-cards {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  flex-direction: column !important;
+  grid-template-columns: none !important;
+  grid-template-rows: none !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  gap: 8px !important;
+  overflow: visible !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card,
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card,
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card {
+  grid-column: auto !important;
+  grid-row: auto !important;
+  flex: 0 0 auto !important;
+  align-self: stretch !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 8px !important;
+  gap: 8px !important;
+  box-sizing: border-box !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-agent-card {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card {
+  height: auto !important;
+  max-height: 22rem !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card {
+  height: 26rem !important;
+  max-height: 26rem !important;
+}
+/* === /GEV_EAST_RAIL_SINGLE_COLUMN_V1 === */

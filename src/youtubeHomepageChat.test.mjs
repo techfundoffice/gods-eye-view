@@ -552,13 +552,13 @@ test('visible Youtube conversation renders viewer request first with one countdo
   assert.equal(progressList.children[0].children[2].children[0].textContent, "CLOUD COMPUTER AI.COM'S TURN");
 });
 
-test('chat box includes the supplied Cloud Computer AI.com logo and working state', () => {
+test('chat box keeps its activity status without a right-navigation logo', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.match(html, /id="youtube-chat-brand"/);
-  assert.match(html, /Cloud_Computer_Ai\.com_Logo_1788479760821\.png/);
+  assert.doesNotMatch(html, /id="youtube-chat-brand"[\s\S]{0,300}class="youtube-chat-brand-logo"/);
+  assert.doesNotMatch(html, /id="hermes-box-logo-slot"/);
   assert.match(html, /WAITING FOR THE NEXT VIEWER REQUEST/);
-  assert.match(css, /\.youtube-chat-brand\[data-turn-state='working'\] \.youtube-chat-brand-logo/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
@@ -638,37 +638,23 @@ test('Hermes diagnostics follow all live comments in the required single-column 
   assert.match(css, /#youtube-comments-panel \.hermes-agent-diagnostics #hermes-agent-lessons \{[\s\S]*?overflow-wrap: anywhere !important;[\s\S]*?white-space: normal !important;/);
 });
 
-test('Youtube Chat rail owns scrolling while every card keeps an independent track', () => {
+test('Youtube Chat rail uses one compact full-width scrolling column', () => {
   const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
-  const finalRailRules = css.slice(css.lastIndexOf('/* The complete Youtube/Hermes rail occupies the full right edge.'));
+  const finalRailRules = css.slice(css.lastIndexOf('/* === GEV_EAST_RAIL_SINGLE_COLUMN_V1 ==='));
 
-  assert.match(finalRailRules, /#admin-stamp-stack \{[\s\S]*?overflow:\s*hidden !important;/);
   assert.match(finalRailRules, /\.youtube-comments-panel-inner \{[\s\S]*?overflow-x:\s*hidden !important;[\s\S]*?overflow-y:\s*auto !important;/);
-  assert.match(finalRailRules, /\.youtube-chat-cards \{[\s\S]*?grid-template-rows:\s*max-content\s+22rem\s+26rem\s+max-content !important;[\s\S]*?overflow-y:\s*visible !important;/);
-  assert.match(finalRailRules, /#hermes-agent-card \{[\s\S]*?min-height:\s*max-content !important;[\s\S]*?overflow:\s*visible !important;/);
+  assert.match(finalRailRules, /\.youtube-chat-cards \{[\s\S]*?flex-direction:\s*column !important;[\s\S]*?gap:\s*8px !important;[\s\S]*?overflow:\s*visible !important;/);
+  assert.match(finalRailRules, /#hermes-agent-card,[\s\S]*?\.youtube-progress-card,[\s\S]*?\.youtube-all-comments-card \{[\s\S]*?width:\s*100% !important;[\s\S]*?padding:\s*8px !important;[\s\S]*?gap:\s*8px !important;/);
+  assert.match(finalRailRules, /#hermes-agent-card \{[\s\S]*?height:\s*auto !important;[\s\S]*?overflow:\s*visible !important;/);
   assert.match(css, /\.youtube-chat-card > \.youtube-comments-list \{[\s\S]*?min-height:\s*0 !important;[\s\S]*?overflow-y:\s*auto !important;/);
-  assert.doesNotMatch(finalRailRules, /#hermes-agent-card \{[\s\S]*?overflow-y:\s*auto !important;/);
 });
 
-test('the Youtube Chat rail keeps fixed lane geometry instead of responsive tracks', () => {
-  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
-  // The rail is a fixed-geometry broadcast surface: lane heights are absolute
-  // rem so the composition is identical on every window and stream size.
-  // Viewport-relative tracks (42dvh/50dvh) reflowed the lanes and let card
-  // content spill into the neighbouring track, which read as overlapping text.
-  assert.match(
-    css,
-    /#admin-stamp-stack #youtube-comments-panel \.youtube-chat-cards \{[\s\S]*?grid-template-rows:[\s\S]*?max-content[\s\S]*?22rem[\s\S]*?26rem[\s\S]*?max-content !important;[\s\S]*?overflow-y: auto !important;/,
-  );
-  const railGrid = css.match(
-    /#admin-stamp-stack #youtube-comments-panel \.youtube-chat-cards \{[\s\S]*?grid-template-rows:([\s\S]*?)!important;/,
-  );
-  assert.ok(railGrid, 'rail grid rule is present');
-  assert.doesNotMatch(railGrid[1], /dvh|vh|vw/, 'rail lanes must not be viewport-sized');
-  assert.match(
-    css,
-    /#admin-stamp-stack #youtube-comments-panel \.youtube-progress-card,[\s\S]*?#admin-stamp-stack #youtube-comments-panel \.youtube-all-comments-card \{[\s\S]*?min-height: 0 !important;/,
-  );
+test('single-column rail preserves Hermes, Live Comments, then Top Chat order', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const hermes = html.indexOf('id="hermes-agent-card"');
+  const progress = html.indexOf('class="youtube-chat-card youtube-progress-card"');
+  const topChat = html.indexOf('class="youtube-chat-card youtube-all-comments-card"');
+  assert.ok(hermes >= 0 && progress > hermes && topChat > progress);
 });
 
 test('follow-up countdown displays the complete 30-second reply window', () => {

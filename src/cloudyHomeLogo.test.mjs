@@ -13,20 +13,13 @@ import {
   resolveCloudyExpression,
 } from './cloudyHomeLogo.js';
 
-test('right-navigation Cloudy slot keeps only enough top inset to avoid clipping', () => {
-  const css = readFileSync('style.css', 'utf8');
-  const block = css.match(
-    /\/\* === GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 ===[\s\S]*?\/\* === \/GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 === \*\//,
+test('right navigation contains no Cloudy image or reserved logo slot', () => {
+  const html = readFileSync('index.html', 'utf8');
+  const panel = html.match(
+    /<section id="youtube-comments-panel"[\s\S]*?<\/section>\s*<\/div>\s*<\/div>\s*<\/section>/,
   )?.[0] || '';
-  assert.match(block, /#hermes-box-chat #hermes-box-logo-slot[\s\S]*padding:\s*0\.35rem 0 0\s*!important/);
-  assert.match(block, /height:\s*11\.35rem\s*!important/);
-  assert.match(block, /min-height:\s*11\.35rem\s*!important/);
-  assert.match(block, /max-height:\s*11\.35rem\s*!important/);
-  assert.match(block, /overflow:\s*visible\s*!important/);
-  assert.match(block, /img\[src\*="\/cloud-expressions\/"\][\s\S]*object-fit:\s*contain\s*!important/);
-  assert.match(block, /object-position:\s*center top\s*!important/);
-  assert.match(block, /height:\s*11rem\s*!important/);
-  assert.match(block, /transform:\s*none\s*!important/);
+  assert.doesNotMatch(panel, /class="youtube-chat-brand-logo"/);
+  assert.doesNotMatch(panel, /id="hermes-box-logo-slot"/);
 });
 
 function fakeClock() {
