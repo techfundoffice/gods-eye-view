@@ -26,12 +26,44 @@ export function readScreenshotSize(storage = globalThis.localStorage) {
   }
 }
 
+export function readScreenshotMinimized(storage = globalThis.localStorage) {
+  try {
+    const raw = JSON.parse(storage?.getItem(SCREENSHOT_PLAYER_STORAGE_KEY) || '{}');
+    return raw?.minimized === true;
+  } catch {
+    return false;
+  }
+}
+
+function readStoredPreferences(storage) {
+  try {
+    const raw = JSON.parse(storage?.getItem(SCREENSHOT_PLAYER_STORAGE_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
 export function writeScreenshotSize(size, storage = globalThis.localStorage) {
   if (!FLOAT_SIZES.includes(size)) return;
   try {
-    storage?.setItem(SCREENSHOT_PLAYER_STORAGE_KEY, JSON.stringify({ size }));
+    storage?.setItem(SCREENSHOT_PLAYER_STORAGE_KEY, JSON.stringify({
+      ...readStoredPreferences(storage),
+      size,
+    }));
   } catch {
     // Storage can be blocked; sizing still works for the current page.
+  }
+}
+
+export function writeScreenshotMinimized(minimized, storage = globalThis.localStorage) {
+  try {
+    storage?.setItem(SCREENSHOT_PLAYER_STORAGE_KEY, JSON.stringify({
+      ...readStoredPreferences(storage),
+      minimized: minimized === true,
+    }));
+  } catch {
+    // Storage can be blocked; minimizing still works for the current page.
   }
 }
 
@@ -61,7 +93,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   const win = doc.defaultView || globalThis;
   let size = readScreenshotSize(win.localStorage);
   let previousFloatSize = size;
-  let minimized = false;
+  let minimized = readScreenshotMinimized(win.localStorage);
   let playlist = [];
   let currentIndex = -1;
   let currentId = '';
@@ -253,6 +285,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
     if (minimize) {
       event.preventDefault();
       minimized = !minimized;
+      writeScreenshotMinimized(minimized, win.localStorage);
       renderMinimized();
       return;
     }

@@ -6,7 +6,9 @@ import {
   SCREENSHOT_PLAYER_ROOT_ID,
   SCREENSHOT_PLAYER_STORAGE_KEY,
   orderedScreenshotQueue,
+  readScreenshotMinimized,
   readScreenshotSize,
+  writeScreenshotMinimized,
   writeScreenshotSize,
 } from './screenshotPlayer.js';
 
@@ -22,13 +24,19 @@ test('screenshot player follows the home-player naming convention', () => {
   assert.equal(SCREENSHOT_PLAYER_ROOT_ID, 'gev-screenshot-player');
 });
 
-test('screenshot player defaults to medium and persists float sizes only', () => {
+test('screenshot player defaults to medium and expanded unless preferences were stored', () => {
   const storage = fakeStorage();
   assert.equal(readScreenshotSize(storage), SCREENSHOT_PLAYER_DEFAULT_SIZE);
+  assert.equal(readScreenshotMinimized(storage), false);
   writeScreenshotSize('sm', storage);
   assert.equal(readScreenshotSize(storage), 'sm');
-  writeScreenshotSize('lg', storage);
+  writeScreenshotMinimized(true, storage);
+  assert.equal(readScreenshotMinimized(storage), true);
   assert.equal(readScreenshotSize(storage), 'sm');
+  writeScreenshotSize('md', storage);
+  assert.equal(readScreenshotMinimized(storage), true);
+  writeScreenshotSize('lg', storage);
+  assert.equal(readScreenshotSize(storage), 'md');
   assert.equal(
     readScreenshotSize(fakeStorage({ [SCREENSHOT_PLAYER_STORAGE_KEY]: JSON.stringify({ size: 'lg' }) })),
     SCREENSHOT_PLAYER_DEFAULT_SIZE,
