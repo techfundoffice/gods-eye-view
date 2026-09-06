@@ -22779,11 +22779,11 @@ details.hermes-box-diagnostics {
   max-height: none !important;
   margin: 0 !important;
   padding: 0 !important;
-  object-fit: cover !important;
-  object-position: center !important;
+  object-fit: contain !important;
+  object-position: center top !important;
   background: transparent !important;
-  transform: scale(1.14);
-  transform-origin: center;
+  transform: scale(1.05);
+  transform-origin: top center;
 }
 /* === /GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 === */
 
