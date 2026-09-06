@@ -23415,7 +23415,7 @@ body > #cesium-credits,
   width: max-content !important;
   gap: 3rem !important;
   white-space: nowrap !important;
-  animation: gev-screenshot-player-ticker-scroll 28s linear infinite;
+  animation: gev-screenshot-player-ticker-scroll 90s linear infinite;
 }
 
 .gev-screenshot-player-ticker-text {
@@ -23449,3 +23449,10 @@ body > #cesium-credits,
   }
 }
 /* === /GEV_SCREENSHOT_PLAYER_TICKER_V1 === */
+
+/* === GEV_SCREENSHOT_TICKER_CNBC_SPEED_V1 === */
+:root { --gev-screenshot-ticker-duration: 90s; }
+.gev-screenshot-player-ticker-track {
+  animation-duration: var(--gev-screenshot-ticker-duration) !important;
+}
+/* === /GEV_SCREENSHOT_TICKER_CNBC_SPEED_V1 === */

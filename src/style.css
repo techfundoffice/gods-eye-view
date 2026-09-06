@@ -1,3 +1,16 @@
 
 /* GEV_SCREENSHOT_QUEUE_TICKER_ONLY_V1 */
 #gev-screenshot-player-queue.gev-home-video-queue { display: none !important; }
+
+/* === GEV_SCREENSHOT_TICKER_CNBC_SPEED_V1 === */
+:root {
+  --gev-screenshot-ticker-duration: 90s;
+}
+.gev-screenshot-player-ticker-track {
+  animation: gev-screenshot-player-ticker-scroll var(--gev-screenshot-ticker-duration) linear infinite !important;
+}
+@keyframes gev-screenshot-player-ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+/* === /GEV_SCREENSHOT_TICKER_CNBC_SPEED_V1 === */

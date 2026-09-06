@@ -1,0 +1,3 @@
+
+/* GEV_SCREENSHOT_QUEUE_TICKER_ONLY_V1 */
+#gev-screenshot-player-queue.gev-home-video-queue { display: none !important; }

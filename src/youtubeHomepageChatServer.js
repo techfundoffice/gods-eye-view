@@ -421,23 +421,102 @@ export function createYoutubeHomepageChatMiddleware({
 
     if (!verifiedLive && fallbackChat && typeof fallbackChat.poll === 'function') {
       const snap = ingest && typeof ingest.snapshot === 'function' ? (ingest.snapshot() || {}) : {};
-      let fallbackVideoId = videoId || boundedText(snap.videoId, 80);
-      if (!fallbackVideoId && typeof fallbackVideoDiscovery === 'function' && now() - fallbackVideo.at < 30_000) fallbackVideoId = fallbackVideo.id;
-      if (!fallbackVideoId && typeof fallbackVideoDiscovery === 'function') {
-        try { fallbackVideoId = boundedText(await fallbackVideoDiscovery(), 80); fallbackVideo = { id: fallbackVideoId, at: now() }; } catch { /* no public live page */ }
+      // Prefer configured broadcast / ingest snapshot before channel /live discovery.
+      // Data API quota exhaustion must not block InnerTube Top chat.
+      const configuredId = boundedText(
+        (typeof process !== 'undefined' && process.env && (process.env.YOUTUBE_BROADCAST_ID || ''))
+        || '',
+        80,
+      );
+      let fallbackVideoId = configuredId || videoId || boundedText(snap.videoId, 80);
+      let fallbackError = null;
+      if (!fallbackVideoId && typeof fallbackVideoDiscovery === 'function' && now() - fallbackVideo.at < 30_000) {
+        fallbackVideoId = fallbackVideo.id;
       }
-      const fallbackLive = Boolean(fallbackVideoId);
-      if (fallbackLive) {
+      if (!fallbackVideoId && typeof fallbackVideoDiscovery === 'function') {
         try {
-          const result = await fallbackChat.poll({ videoId: fallbackVideoId, continuation: pageToken, cacheKey: 'homepage-fallback' });
-          const fallbackItems = (result.items || []).map((item) => publicMessage(item, fallbackVideoId, now, { commandsEnabled: true })).filter(Boolean);
-          const fallbackIdentity = { ...identity, active: true, status: 'live', videoId: fallbackVideoId, title: boundedText(identity.title || snap.title, 120), watchUrl: boundedText(identity.watchUrl || snap.watchUrl, 240), liveChatId: 'innertube' };
-          lastBinding = { videoId: fallbackVideoId, generation, commandsEnabled: true, liveChatId: 'innertube' };
+          fallbackVideoId = boundedText(await fallbackVideoDiscovery(), 80);
+          fallbackVideo = { id: fallbackVideoId, at: now() };
+        } catch (error) {
+          fallbackError = error;
+        }
+      }
+      const candidates = [...new Set([
+        fallbackVideoId,
+        configuredId,
+        boundedText(snap.videoId, 80),
+      ].filter(Boolean))];
+      for (const candidate of candidates) {
+        try {
+          const result = await fallbackChat.poll({
+            videoId: candidate,
+            continuation: pageToken,
+            cacheKey: 'homepage-fallback',
+          });
+          const fallbackItems = (result.items || [])
+            .map((item) => publicMessage(item, candidate, now, { commandsEnabled: true }))
+            .filter(Boolean);
+          const watchUrl = boundedText(
+            identity.watchUrl || snap.watchUrl || `https://www.youtube.com/watch?v=${candidate}`,
+            240,
+          );
+          const fallbackIdentity = {
+            ...identity,
+            active: true,
+            status: 'live',
+            videoId: candidate,
+            title: boundedText(identity.title || snap.title || 'Cloud Computer AI LIVE', 120),
+            watchUrl,
+            liveChatId: 'innertube',
+            channelHandle: boundedText(
+              identity.channelHandle || snap.channelHandle || '@cloudcomputerai',
+              80,
+            ),
+          };
+          lastBinding = {
+            videoId: candidate,
+            generation,
+            commandsEnabled: true,
+            liveChatId: 'innertube',
+          };
           const commands = await commandRuntime?.statuses?.(lastBinding) || [];
-          if (fallbackItems.length) await Promise.allSettled(fallbackItems.map((item) => commandRuntime?.registerMessage?.(item, lastBinding)));
-          sendJson(res, 200, publicFeedBody(fallbackIdentity, { items: fallbackItems, nextPageToken: boundedText(result.nextPageToken, MAX_CONTINUATION), pollingIntervalMillis: Math.max(800, Math.min(30_000, Number(result.pollingIntervalMillis) || 5_000)), commands }));
+          if (fallbackItems.length) {
+            await Promise.allSettled(
+              fallbackItems.map((item) => commandRuntime?.registerMessage?.(item, lastBinding)),
+            );
+          }
+          sendJson(res, 200, publicFeedBody(fallbackIdentity, {
+            items: fallbackItems,
+            nextPageToken: boundedText(result.nextPageToken, MAX_CONTINUATION),
+            pollingIntervalMillis: Math.max(
+              800,
+              Math.min(30_000, Number(result.pollingIntervalMillis) || 5_000),
+            ),
+            commands,
+          }));
           return;
-        } catch { /* owner discovery may be temporarily unavailable; report below */ }
+        } catch (error) {
+          fallbackError = error;
+        }
+      }
+      if (
+        fallbackError
+        && (identity.error?.kind === 'quota'
+          || identity.status === 'unavailable'
+          || identity.status === 'unauthenticated')
+      ) {
+        identity = {
+          ...identity,
+          error: {
+            kind: boundedText(fallbackError?.kind || identity.error?.kind || 'upstream', 40),
+            message: boundedText(
+              fallbackError?.message
+                || identity.error?.message
+                || 'Unable to read YouTube live chat via InnerTube.',
+              160,
+            ),
+          },
+        };
       }
     }
 

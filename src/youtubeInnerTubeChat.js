@@ -241,11 +241,14 @@ export function parseLiveChatResponse(payload) {
  * @returns {string}
  */
 function extractLiveId(html) {
-  const canonical = String(html || '').match(
+  const raw = String(html || '');
+  const topic = raw.match(/"topic"\s*:\s*"chat~([A-Za-z0-9_-]{11})"/);
+  if (topic) return topic[1];
+  const canonical = raw.match(
     /rel=["']canonical["'][^>]*href=["']https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})/i,
   );
   if (canonical) return canonical[1];
-  const details = String(html || '').match(/"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"/);
+  const details = raw.match(/"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"/);
   return details ? details[1] : '';
 }
 
@@ -257,6 +260,21 @@ function extractLiveId(html) {
  */
 function extractInitialContinuation(html) {
   const raw = String(html || '');
+  // Prefer Top chat reloadContinuationData. The first bare "continuation" in
+  // liveChatRenderer is often invalidationContinuationData, which heartbeats
+  // with zero actions and never returns history.
+  const topChat = raw.match(
+    /"title"\s*:\s*"Top chat"[\s\S]{0,400}?"reloadContinuationData"\s*:\s*\{\s*"continuation"\s*:\s*"([^"]+)"/i,
+  );
+  if (topChat?.[1]) return topChat[1];
+  const liveReload = raw.match(
+    /liveChatRenderer[\s\S]{0,20000}?"reloadContinuationData"\s*:\s*\{\s*"continuation"\s*:\s*"([^"]+)"/,
+  );
+  if (liveReload?.[1]) return liveReload[1];
+  const anyReload = raw.match(/"reloadContinuationData"\s*:\s*\{\s*"continuation"\s*:\s*"([^"]+)"/);
+  if (anyReload?.[1]) return anyReload[1];
+  const timed = raw.match(/"timedContinuationData"\s*:\s*\{\s*"continuation"\s*:\s*"([^"]+)"/);
+  if (timed?.[1]) return timed[1];
   const liveChunk = raw.match(/liveChatRenderer[\s\S]{0,12000}/);
   const fromChat = liveChunk?.[0]?.match(/"continuation"\s*:\s*"([^"]+)"/);
   if (fromChat?.[1]) return fromChat[1];
@@ -269,6 +287,49 @@ function extractInitialContinuation(html) {
  * @param {string} html
  * @returns {{apiKey: string, clientVersion: string, continuation: string, liveId: string}}
  */
+
+/** Pull already-rendered Top chat rows from live_chat HTML bootstrap. */
+export function extractEmbeddedLiveChatItems(html) {
+  const raw = String(html || '');
+  const items = [];
+  const re = /"liveChatTextMessageRenderer"\s*:\s*\{/g;
+  let match;
+  while ((match = re.exec(raw)) && items.length < 40) {
+    const slice = raw.slice(match.index, match.index + 2500);
+    const id = slice.match(/"id"\s*:\s*"([^"]+)"/)?.[1] || '';
+    const author = slice.match(/"authorName"\s*:\s*\{\s*"simpleText"\s*:\s*"([^"]*)"/)?.[1] || '';
+    const textMatch = slice.match(/"message"\s*:\s*\{\s*"runs"\s*:\s*\[([\s\S]*?)\]\s*\}/);
+    let text = '';
+    if (textMatch) {
+      text = [...textMatch[1].matchAll(/"text"\s*:\s*"((?:\\.|[^"\\])*)"/g)]
+        .map((entry) => {
+          try { return JSON.parse(`"${entry[1]}"`); } catch { return entry[1]; }
+        })
+        .join('')
+        .trim();
+    }
+    if (!id || !text) continue;
+    const usec = Number(slice.match(/"timestampUsec"\s*:\s*"?(\d+)/)?.[1]);
+    items.push({
+      id,
+      snippet: {
+        type: 'textMessageEvent',
+        displayMessage: text,
+        publishedAt: Number.isFinite(usec) && usec > 0 ? new Date(Math.floor(usec / 1000)).toISOString() : '',
+        textMessageDetails: { messageText: text },
+      },
+      authorDetails: {
+        displayName: author,
+        channelId: String(slice.match(/"authorExternalChannelId"\s*:\s*"([^"]*)"/)?.[1] || ''),
+        profileImageUrl: '',
+        isChatModerator: false,
+        isChatOwner: /"iconType"\s*:\s*"OWNER"/.test(slice),
+      },
+    });
+  }
+  return items;
+}
+
 export function parseWatchPageOptions(html) {
   const raw = String(html || '');
   if (isConsentInterstitial(raw)) {
@@ -344,35 +405,63 @@ function mergeTimeout(signal, timeoutMs) {
 export async function fetchWatchPage(videoId, { fetchImpl, signal } = {}) {
   const id = normalizeVideoId(videoId);
   if (!id) throw innerTubeError('invalid-request', 'A YouTube video id is required.', 400);
-  const url = `${INNERTUBE_ORIGIN}/watch?v=${encodeURIComponent(id)}&hl=en`;
-  const response = await fetchImpl(url, {
-    method: 'GET',
-    redirect: 'follow',
-    signal: mergeTimeout(signal, INNERTUBE_UPSTREAM_TIMEOUT_MS),
-    headers: {
-      'User-Agent': INNERTUBE_USER_AGENT,
-      'Accept-Language': 'en-US,en;q=0.9',
-      Accept: 'text/html,application/xhtml+xml',
-    },
-  });
-  const finalUrl = String(response.url || url);
-  if (/consent\.youtube\.com/i.test(finalUrl)) {
-    throw innerTubeError('unavailable', 'YouTube presented a consent interstitial.', 503);
+  const headers = {
+    'User-Agent': INNERTUBE_USER_AGENT,
+    'Accept-Language': 'en-US,en;q=0.9',
+    Accept: 'text/html,application/xhtml+xml',
+  };
+  const timeoutSignal = mergeTimeout(signal, INNERTUBE_UPSTREAM_TIMEOUT_MS);
+  // Prefer live_chat popout: datacenter IPs often hit HTTP 429 /sorry on /watch,
+  // while /live_chat?is_popout=1 still returns INNERTUBE_API_KEY + continuation.
+  const candidates = [
+    `${INNERTUBE_ORIGIN}/live_chat?v=${encodeURIComponent(id)}&is_popout=1&hl=en`,
+    `${INNERTUBE_ORIGIN}/watch?v=${encodeURIComponent(id)}&hl=en`,
+  ];
+  let lastError = null;
+  for (const url of candidates) {
+    try {
+      const response = await fetchImpl(url, {
+        method: 'GET',
+        redirect: 'follow',
+        signal: timeoutSignal,
+        headers,
+      });
+      const finalUrl = String(response.url || url);
+      if (/consent\.youtube\.com/i.test(finalUrl)) {
+        lastError = innerTubeError('unavailable', 'YouTube presented a consent interstitial.', 503);
+        continue;
+      }
+      const html = await readBoundedText(response, INNERTUBE_MAX_HTML_BYTES);
+      const blocked = /google\.com\/sorry/i.test(finalUrl)
+        || /sorry\/index/i.test(finalUrl)
+        || /Our systems have detected unusual traffic/i.test(html)
+        || response.status === 429;
+      if (blocked) {
+        lastError = innerTubeError('rate-limit', 'YouTube is rate limiting the watch page.', 429);
+        continue;
+      }
+      if (!response.ok) {
+        lastError = innerTubeError(
+          response.status === 404 ? 'not-found' : 'upstream',
+          'Unable to load the YouTube live chat bootstrap page.',
+          response.status === 404 ? 404 : 502,
+        );
+        continue;
+      }
+      if (!/"INNERTUBE_API_KEY"\s*:\s*"/.test(html)) {
+        lastError = innerTubeError('unavailable', 'YouTube live chat key was not found.', 502);
+        continue;
+      }
+      return html;
+    } catch (error) {
+      lastError = error?.kind
+        ? error
+        : innerTubeError('upstream', error?.message || 'Unable to load YouTube live chat.', 502);
+    }
   }
-  if (!response.ok) {
-    throw innerTubeError(
-      response.status === 404 ? 'not-found' : 'upstream',
-      'Unable to load the YouTube watch page.',
-      response.status === 404 ? 404 : 502,
-    );
-  }
-  return readBoundedText(response, INNERTUBE_MAX_HTML_BYTES);
+  throw lastError || innerTubeError('upstream', 'Unable to load the YouTube watch page.', 502);
 }
 
-/**
- * @param {object} options
- * @returns {Promise<object>}
- */
 export async function fetchLiveChatPage({
   fetchImpl,
   signal,
@@ -474,13 +563,21 @@ export function createYoutubeInnerTubeChat({
       liveId: session.liveId || videoId,
     });
     const parsed = parseLiveChatResponse(payload);
+    let items = parsed.items;
+    if (!items.length && !continuation) {
+      try {
+        const html = await fetchWatchPage(videoId, { fetchImpl, signal: request.signal });
+        const embedded = extractEmbeddedLiveChatItems(html);
+        if (embedded.length) items = embedded;
+      } catch { /* optional */ }
+    }
     cache.set(cacheKey, {
       ...session,
       continuation: parsed.continuation || session.continuation,
       at: now(),
     });
     return {
-      items: parsed.items,
+      items,
       nextPageToken: parsed.continuation || '',
       pollingIntervalMillis: parsed.timeoutMs,
       videoId: session.liveId || videoId,
