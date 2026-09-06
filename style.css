@@ -23518,7 +23518,8 @@ body > #cesium-credits,
 
 #admin-stamp-stack #youtube-comments-panel .youtube-progress-card {
   height: auto !important;
-  max-height: 22rem !important;
+  max-height: 12rem !important;
+  overflow: hidden !important;
 }
 
 #admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card {
