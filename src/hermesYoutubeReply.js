@@ -44,17 +44,27 @@ export function createYoutubeLiveChatPoster({
       return { ok: false, status: 'unavailable', reason: 'YouTube write path is not configured' };
     }
     let lastError = 'YouTube write failed';
+    let ambiguous = false;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
-        await call('liveChatMessages.insert', { part: 'snippet' }, body);
+        const resource = await call('liveChatMessages.insert', { part: 'snippet' }, body);
         sent.add(id);
-        return { ok: true, status: 'sent', attempt };
+        return {
+          ok: true,
+          status: 'sent',
+          attempt,
+          messageId: String(resource?.id || resource?.data?.id || '').trim(),
+          resource,
+        };
       } catch (error) {
         lastError = error?.message || lastError;
-        if (Number(error?.status) === 404 || Number(error?.code) === 404) break;
+        const code = Number(error?.status || error?.code);
+        ambiguous = !code || code === 408 || code === 429 || code >= 500
+          || /timeout|network|socket|fetch|connection/i.test(String(lastError));
+        if (code === 404) break;
       }
     }
-    return { ok: false, status: 'failed', reason: lastError };
+    return { ok: false, status: 'failed', reason: lastError, ambiguous };
   }
 
   return { post, forget: (id) => sent.delete(id) };

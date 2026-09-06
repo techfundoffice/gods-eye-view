@@ -64,6 +64,7 @@ import { createHermesHarnessController } from './src/hermesHarnessController.js'
 import { createHermesTrainingRuntime } from './src/hermesTrainingRuntime.js';
 import { createHermesTrainingViewerGate } from './src/hermesTrainingViewerGate.js';
 import { createYoutubeLiveChatPoster } from './src/hermesYoutubeReply.js';
+import { createHermesYoutubeMirror } from './src/hermesYoutubeMirror.js';
 import { createLiveCommentIngestWorker } from './src/youtubeLiveCommentIngest.js';
 import { createLiveStreamController } from './src/liveStream.js';
 import { createLiveSessionController } from './src/liveSession.js';
@@ -7624,9 +7625,7 @@ export function youtubeProxy({
   const viewAgentMiddleware = createYoutubeViewAgentMiddleware({
     authorizeRequest: oauth.authorizeRequest,
   });
-  const hermesBoxChatMiddleware = createHermesBoxChatMiddleware({
-    hermesController: sharedHermesHarness(),
-  });
+  let hermesBoxChatMiddleware;
   const commentHarnessMiddleware = createYoutubeCommentHarnessMiddleware({
     configured: commentHarnessConfigured,
     harness,
@@ -7717,7 +7716,8 @@ export function youtubeProxy({
     if (!authorization) return null;
     return createYoutubeApiCaller(oauth.proxy, authorization);
   }
-  commandRuntime.setYoutubePoster?.(createYoutubeLiveChatPoster({
+  const ownerDiscovery = createOwnerLiveDiscovery({ getCall: getOwnerCall });
+  const ownerChatPoster = createYoutubeLiveChatPoster({
     call: async (_method, params, body) => {
       const authorization = await oauth.findWritableAuthorization();
       if (!authorization) {
@@ -7731,11 +7731,38 @@ export function youtubeProxy({
         body,
       });
     },
-  }));
+  });
+  commandRuntime.setYoutubePoster?.(ownerChatPoster);
+  const hermesYoutubeMirror = createHermesYoutubeMirror({
+    discovery: ownerDiscovery,
+    // One insert attempt: an ambiguous transport timeout is never retried.
+    poster: createYoutubeLiveChatPoster({
+      maxAttempts: 1,
+      call: async (_method, params, body) => {
+        const authorization = await oauth.findWritableAuthorization();
+        if (!authorization) {
+          const error = new Error('YouTube write is not authorized');
+          error.status = 401;
+          throw error;
+        }
+        return youtubeCall(createYoutubeApiCaller(oauth.proxy, authorization), 'liveChatMessages', {
+          method: 'POST',
+          params,
+          body,
+        });
+      },
+    }),
+  });
+  hermesBoxChatMiddleware = createHermesBoxChatMiddleware({
+    hermesController: sharedHermesHarness(),
+    authorizeAdminRequest,
+    youtubeMirror: hermesYoutubeMirror,
+  });
   const homepageChatMiddleware = createYoutubeHomepageChatMiddleware({
-    ingest: commentIngest,
     commandRuntime,
+    discovery: ownerDiscovery,
     getOwnerCall,
+    isMirroredMessageId: hermesYoutubeMirror.isConfirmedMessageId,
   });
   const envStreamKey = String(process.env.YOUTUBE_STREAM_KEY || '').trim();
   let autoGoLiveRetryTimer = null;

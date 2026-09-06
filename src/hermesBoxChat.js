@@ -15,6 +15,15 @@ export const HERMES_BOX_STORAGE_KEY = 'gev-hermes-box-thread-v1';
 export const HERMES_BOX_TASKS_KEY = 'gev-hermes-box-tasks-v1';
 export const HERMES_BOX_VOICE_MODE_KEY = 'gev-hermes-box-voice-mode-v1';
 
+export function createHermesTurnId(conversationId, windowRef = globalThis.window) {
+  try {
+    const id = windowRef?.crypto?.randomUUID?.();
+    if (id) return `${String(conversationId || 'hermes').slice(0, 60)}:${id}`;
+  } catch { /* deterministic fallback below */ }
+  const bytes = `${Date.now().toString(36)}-${Math.floor(Math.random() * 0xFFFFFF).toString(36)}`;
+  return `${String(conversationId || 'hermes').slice(0, 60)}:${bytes}`;
+}
+
 function text(value, max = 1500) {
   return String(value ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, max);
 }
@@ -250,6 +259,42 @@ export function initHermesBoxChat({
   if (!root || !chat || !thread || !input || !sendBtn) return null;
 
   chat.classList.add('hermes-box-chat--grok');
+  const mirrorToggle = documentRef.getElementById('hermes-youtube-mirror');
+  const mirrorStatus = documentRef.getElementById('hermes-youtube-mirror-status');
+  // Explicitly default off on every page initialization. We intentionally do
+  // not persist this public-delivery consent.
+  if (mirrorToggle) mirrorToggle.checked = false;
+  const showMirrorStatus = (state, message) => {
+    if (!mirrorStatus) return;
+    mirrorStatus.dataset.state = String(state || 'off');
+    mirrorStatus.textContent = String(message || (state === 'off' ? 'Off — local chat only.' : state));
+  };
+  const pollMirrorStatus = (remaining = 5) => {
+    if (!mirrorToggle?.checked || remaining <= 0) return;
+    windowRef.setTimeout?.(async () => {
+      try {
+        const statusEndpoint = endpoint.replace(/\/box-chat\/?$/, '/mirror-status');
+        const response = await fetchImpl(statusEndpoint, {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (response.ok && payload?.mirror) {
+          showMirrorStatus(payload.mirror.state, payload.mirror.message);
+          if (['pending', 'sending'].includes(payload.mirror.state)) pollMirrorStatus(remaining - 1);
+        }
+      } catch { /* local response remains unaffected */ }
+    }, 700);
+  };
+  mirrorToggle?.addEventListener?.('change', () => {
+    showMirrorStatus(
+      mirrorToggle.checked ? 'enabled' : 'off',
+      mirrorToggle.checked
+        ? 'Enabled — the next complete turn will be public.'
+        : 'Off — local chat only.',
+    );
+  });
   const topbar = documentRef.getElementById('hermes-box-topbar');
   if (composerRoot && topbar && topbar.parentElement !== composerRoot) composerRoot.prepend?.(topbar);
 
@@ -665,14 +710,24 @@ export function initHermesBoxChat({
       }
     }
     try {
-      const postBody = JSON.stringify({
+      const mirrorYoutube = mirrorToggle?.checked === true;
+      const turnId = createHermesTurnId(conversationId, windowRef);
+      if (mirrorYoutube) showMirrorStatus('sending', 'Local reply in progress; YouTube delivery will follow.');
+      const requestPayload = {
         text: prompt,
         conversationId,
         source,
         author: text(author, 80),
         attachmentContext,
         workspacePath: activeWorkspacePath || undefined,
-      });
+      };
+      if (mirrorYoutube) {
+        requestPayload.mirrorYoutube = true;
+        requestPayload.turnId = turnId;
+      }
+      // Keep one serialized body (and therefore one stable turnId) across the
+      // transport retry below.
+      const postBody = JSON.stringify(requestPayload);
       let response;
       try {
         response = await fetchImpl(endpoint, {
@@ -692,6 +747,13 @@ export function initHermesBoxChat({
         });
       }
       const payload = await response.json().catch(() => ({}));
+      if (mirrorYoutube) {
+        const state = String(payload?.mirror?.state || (!response.ok ? 'failed' : 'pending'));
+        showMirrorStatus(state, payload?.mirror?.message || (response.ok
+          ? 'YouTube delivery queued.'
+          : 'YouTube delivery was not queued.'));
+        if (response.ok && ['pending', 'sending'].includes(state)) pollMirrorStatus();
+      }
       let actionResult = null;
       try { actionResult = await actionPromise; } catch { /* ignore */ }
 

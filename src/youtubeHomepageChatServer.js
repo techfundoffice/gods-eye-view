@@ -166,6 +166,7 @@ export function createYoutubeHomepageChatMiddleware({
   getOwnerCall = null,
   now = Date.now,
   commandRuntime = null,
+  isMirroredMessageId = () => false,
 } = {}) {
   const ownerDiscovery = discovery || (typeof getOwnerCall === 'function'
     ? createOwnerLiveDiscovery({ getCall: getOwnerCall })
@@ -355,7 +356,9 @@ export function createYoutubeHomepageChatMiddleware({
         liveChatId,
       };
       const items = live
-        ? (snap.items || []).map((item) => publicMessage(item, snap.videoId, now, { commandsEnabled: true })).filter(Boolean)
+        ? (snap.items || [])
+          .filter((item) => !isMirroredMessageId(item?.id))
+          .map((item) => publicMessage(item, snap.videoId, now, { commandsEnabled: true })).filter(Boolean)
         : [];
       if (live && items.length) {
         await Promise.allSettled(items.map((item) => commandRuntime?.registerMessage?.(item, lastBinding)));
@@ -420,6 +423,7 @@ export function createYoutubeHomepageChatMiddleware({
     try {
       const result = await readChat({ liveChatId, pageToken });
       const items = (result.items || [])
+        .filter((item) => !isMirroredMessageId(item?.id))
         .map((item) => publicMessage(item, videoId, now, { commandsEnabled: true }))
         .filter(Boolean);
       const binding = lastBinding;

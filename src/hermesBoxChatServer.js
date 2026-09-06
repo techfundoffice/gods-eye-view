@@ -393,6 +393,9 @@ export async function runHermesBoxChat({
 export function createHermesBoxChatMiddleware({
   hermesController = null,
   fetchImpl = globalThis.fetch,
+  authorizeAdminRequest = async () => null,
+  youtubeMirror = null,
+  runChat = runHermesBoxChat,
 } = {}) {
   let lastAt = 0;
   return async function hermesBoxChatMiddleware(req, res) {
@@ -413,6 +416,17 @@ export function createHermesBoxChatMiddleware({
         conversationId: DEFAULT_CONVERSATION_ID,
         provider: active.provider,
         model: active.model,
+      });
+    }
+    if (req.method === 'GET' && routePath === '/mirror-status') {
+      let admin = null;
+      try { admin = await authorizeAdminRequest(req); } catch { admin = null; }
+      if (!admin) {
+        return send(res, 403, { ok: false, error: { kind: 'forbidden', message: 'Operator authorization required.' } });
+      }
+      return send(res, 200, {
+        ok: true,
+        mirror: youtubeMirror?.status?.() || { state: 'unavailable', message: 'YouTube write path is not configured.' },
       });
     }
 
@@ -491,7 +505,16 @@ export function createHermesBoxChatMiddleware({
         error: { kind: 'invalid', message: error?.message || 'Invalid JSON body' },
       });
     }
-    const result = await runHermesBoxChat({
+    const mirrorRequested = body?.mirrorYoutube === true;
+    let mirrorAuthorized = false;
+    if (mirrorRequested) {
+      try {
+        mirrorAuthorized = Boolean(await authorizeAdminRequest(req));
+      } catch {
+        mirrorAuthorized = false;
+      }
+    }
+    const result = await runChat({
       text: body?.text || body?.message || body?.prompt,
       conversationId: body?.conversationId,
       author: body?.author || body?.authorHandle,
@@ -504,11 +527,31 @@ export function createHermesBoxChatMiddleware({
     if (!result.ok) {
       return send(res, result.status || 503, { ok: false, error: result.error });
     }
+    let mirrorStatus = mirrorRequested
+      ? { state: 'forbidden', message: 'YouTube mirroring requires an authorized operator session.' }
+      : { state: 'off', message: 'Mirror to YouTube is off.' };
+    const turnId = String(body?.turnId || '').trim().slice(0, 160);
+    if (mirrorRequested && mirrorAuthorized && youtubeMirror && turnId) {
+      mirrorStatus = { state: 'pending', message: 'YouTube delivery queued.' };
+      // Local Hermes delivery is authoritative. Discovery and all YouTube
+      // writes run out-of-band and may never delay or fail this response.
+      void youtubeMirror.enqueueTurn({
+        conversationId: result.conversationId,
+        turnId,
+        userText: body?.text || body?.message || body?.prompt,
+        assistantText: result.reply,
+      }).catch(() => {});
+    } else if (mirrorRequested && mirrorAuthorized && !turnId) {
+      mirrorStatus = { state: 'invalid', message: 'Stable turnId is required for YouTube mirroring.' };
+    } else if (mirrorRequested && mirrorAuthorized && !youtubeMirror) {
+      mirrorStatus = { state: 'unavailable', message: 'YouTube write path is not configured.' };
+    }
     return send(res, 200, {
       ok: true,
       reply: result.reply,
       source: result.source,
       conversationId: result.conversationId,
+      mirror: mirrorStatus,
       ...(result.hermesFallbackReason ? { hermesFallbackReason: result.hermesFallbackReason } : {}),
     });
   };
