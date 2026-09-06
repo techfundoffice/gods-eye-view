@@ -648,7 +648,8 @@ test('Youtube Chat rail uses one compact full-width scrolling column', () => {
   assert.match(finalRailRules, /\.youtube-chat-cards \{[\s\S]*?flex-direction:\s*column !important;[\s\S]*?gap:\s*8px !important;[\s\S]*?overflow:\s*visible !important;/);
   assert.match(finalRailRules, /#hermes-agent-card,[\s\S]*?\.youtube-progress-card,[\s\S]*?\.youtube-all-comments-card \{[\s\S]*?width:\s*100% !important;[\s\S]*?padding:\s*8px !important;[\s\S]*?gap:\s*8px !important;/);
   assert.match(finalRailRules, /#hermes-agent-card \{[\s\S]*?height:\s*auto !important;[\s\S]*?overflow:\s*visible !important;/);
-  assert.match(finalRailRules, /\.youtube-progress-card \{[\s\S]*?max-height:\s*12rem !important;[\s\S]*?overflow:\s*hidden !important;/);
+  assert.match(finalRailRules, /\.youtube-progress-card \{[\s\S]*?flex-direction:\s*column !important;[\s\S]*?height:\s*12rem !important;[\s\S]*?overflow:\s*hidden !important;/);
+  assert.match(finalRailRules, /\.youtube-progress-card > #youtube-progress-list \{[\s\S]*?flex:\s*1 1 auto !important;[\s\S]*?min-height:\s*4rem !important;[\s\S]*?overflow-y:\s*auto !important;/);
   assert.match(css, /\.youtube-chat-card > \.youtube-comments-list \{[\s\S]*?min-height:\s*0 !important;[\s\S]*?overflow-y:\s*auto !important;/);
 });
 

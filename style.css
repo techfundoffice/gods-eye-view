@@ -23517,9 +23517,24 @@ body > #cesium-credits,
 }
 
 #admin-stamp-stack #youtube-comments-panel .youtube-progress-card {
-  height: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  height: 12rem !important;
   max-height: 12rem !important;
   overflow: hidden !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card > .youtube-chat-card-header,
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card > .youtube-comments-status {
+  flex: 0 0 auto !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel .youtube-progress-card > #youtube-progress-list {
+  display: block !important;
+  flex: 1 1 auto !important;
+  min-height: 4rem !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
 }
 
 #admin-stamp-stack #youtube-comments-panel .youtube-all-comments-card {

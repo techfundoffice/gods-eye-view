@@ -285,56 +285,45 @@ async function fetchOpenMeteoWeather(place, opts = {}) {
     }
   } catch { /* fall through */ }
 
-  // 2) wttr.in fallback (no key) — keeps the Fox Weather desk alive on 429.
+  // 2) wttr.in fallback (no key) — keeps the Fox Weather desk alive on Open-Meteo 429.
+  // Prefer lat/lon first so the reading matches the camera aperture (named queries can
+  // resolve a city centroid that disagrees with the fly lock by several °C).
+  const wttrHeaders = { 'User-Agent': 'gods-eye-view-autopilot/1.0' };
+  const parseWttr = (data, source) => {
+    const cur = data?.current_condition?.[0] || {};
+    const tempC = Number(cur.temp_C);
+    const windKmh = Number(cur.windspeedKmph);
+    const humidity = Number(cur.humidity);
+    const desc = cur?.weatherDesc?.[0]?.value || '';
+    const code = __gevWttrToApproxWmo(cur.weatherCode, desc);
+    const label = desc || OPEN_METEO_CODE_LABELS[code] || 'mixed conditions';
+    const tempBit = Number.isFinite(tempC) ? `${Math.round(tempC)}°C` : '';
+    const windBit = Number.isFinite(windKmh) ? `${Math.round(windKmh)} km/h wind` : '';
+    const humidBit = Number.isFinite(humidity) ? `${Math.round(humidity)}% humidity` : '';
+    const bits = [tempBit, String(label).toLowerCase(), windBit, humidBit].filter(Boolean);
+    const line = bits.length
+      ? `Live weather in ${placeName}: ${bits.join(', ')}.`
+      : `Live weather in ${placeName}: checking the sky…`;
+    return { ok: true, line, tempC, windKmh, humidity, code, label, source };
+  };
+
   try {
-    const q = place.query || place.label || `${lat},${lon}`;
-    const url = `https://wttr.in/${encodeURIComponent(String(q))}?format=j1`;
-    const res = await __gevFetchWithTimeout(fetchImpl, url, timeoutMs, {
-      'User-Agent': 'gods-eye-view-autopilot/1.0',
-    });
+    const url = `https://wttr.in/${lat},${lon}?format=j1`;
+    const res = await __gevFetchWithTimeout(fetchImpl, url, timeoutMs, wttrHeaders);
     if (res?.ok) {
       const data = await res.json();
-      const cur = data?.current_condition?.[0] || {};
-      const tempC = Number(cur.temp_C);
-      const windKmh = Number(cur.windspeedKmph);
-      const humidity = Number(cur.humidity);
-      const desc = cur?.weatherDesc?.[0]?.value || '';
-      const code = __gevWttrToApproxWmo(cur.weatherCode, desc);
-      const label = desc || OPEN_METEO_CODE_LABELS[code] || 'mixed conditions';
-      const tempBit = Number.isFinite(tempC) ? `${Math.round(tempC)}°C` : '';
-      const windBit = Number.isFinite(windKmh) ? `${Math.round(windKmh)} km/h wind` : '';
-      const humidBit = Number.isFinite(humidity) ? `${Math.round(humidity)}% humidity` : '';
-      const bits = [tempBit, String(label).toLowerCase(), windBit, humidBit].filter(Boolean);
-      const line = bits.length
-        ? `Live weather in ${placeName}: ${bits.join(', ')}.`
-        : `Live weather in ${placeName}: checking the sky…`;
-      return finish({ ok: true, line, tempC, windKmh, humidity, code, label, source: 'wttr' });
+      return finish(parseWttr(data, 'wttr-ll'));
     }
   } catch { /* fall through */ }
 
-  // Lat/lon wttr retry if named query failed
+  // Named query only if lat/lon wttr failed
   try {
-    const url = `https://wttr.in/${lat},${lon}?format=j1`;
-    const res = await __gevFetchWithTimeout(fetchImpl, url, timeoutMs, {
-      'User-Agent': 'gods-eye-view-autopilot/1.0',
-    });
+    const q = place.query || place.label || `${lat},${lon}`;
+    const url = `https://wttr.in/${encodeURIComponent(String(q))}?format=j1`;
+    const res = await __gevFetchWithTimeout(fetchImpl, url, timeoutMs, wttrHeaders);
     if (res?.ok) {
       const data = await res.json();
-      const cur = data?.current_condition?.[0] || {};
-      const tempC = Number(cur.temp_C);
-      const windKmh = Number(cur.windspeedKmph);
-      const humidity = Number(cur.humidity);
-      const desc = cur?.weatherDesc?.[0]?.value || '';
-      const code = __gevWttrToApproxWmo(cur.weatherCode, desc);
-      const label = desc || OPEN_METEO_CODE_LABELS[code] || 'mixed conditions';
-      const tempBit = Number.isFinite(tempC) ? `${Math.round(tempC)}°C` : '';
-      const windBit = Number.isFinite(windKmh) ? `${Math.round(windKmh)} km/h wind` : '';
-      const humidBit = Number.isFinite(humidity) ? `${Math.round(humidity)}% humidity` : '';
-      const bits = [tempBit, String(label).toLowerCase(), windBit, humidBit].filter(Boolean);
-      const line = bits.length
-        ? `Live weather in ${placeName}: ${bits.join(', ')}.`
-        : `Live weather in ${placeName}: checking the sky…`;
-      return finish({ ok: true, line, tempC, windKmh, humidity, code, label, source: 'wttr-ll' });
+      return finish(parseWttr(data, 'wttr'));
     }
   } catch { /* ignore */ }
 
