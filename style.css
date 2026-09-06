@@ -22754,6 +22754,38 @@ details.hermes-box-diagnostics {
 }
 /* === /GEV_EAST_RAIL_COMMENTS_BESIDE_CLOUDY_V1 === */
 
+/* === GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 ===
+   The expression SVGs include a small amount of canvas around Cloudy. Keep
+   the navigation slot itself flush and crop that intrinsic canvas so the
+   mascot, rather than the SVG background, owns the available footprint. */
+#admin-stamp-stack #youtube-comments-panel #hermes-box-logo-slot,
+#youtube-comments-panel #hermes-box-logo-slot,
+#hermes-box-chat #hermes-box-logo-slot {
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  background: transparent !important;
+}
+
+#admin-stamp-stack #youtube-comments-panel #hermes-box-logo-slot > img[data-hermes-task-logo-managed="true"],
+#youtube-comments-panel #hermes-box-logo-slot > img[data-hermes-task-logo-managed="true"],
+#hermes-box-logo-slot > img[src*="/cloud-expressions/"] {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  background: transparent !important;
+  transform: scale(1.14);
+  transform-origin: center;
+}
+/* === /GEV_EAST_CLOUDY_EDGE_TO_EDGE_V1 === */
+
 /* TOPCHAT-20260906: YouTube Top Chat visual pass. */
 #youtube-comments-panel .youtube-all-comments-card {
   background: #0f0f0f !important;
