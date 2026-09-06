@@ -78,6 +78,7 @@ build = ["npm", "run", "build"]
 GEV_AUTO_GO_LIVE = "true"
 YOUTUBE_INGEST_URL = "rtmp://a.rtmp.youtube.com/live2"
 YOUTUBE_CHANNEL_HANDLE = "cloudcomputerai"
+SCREENSHOT_PLAYER_TOKEN = "ccai-tyGpZYxNMOPw8YwHz-yKSZ7SdMgBd_VtUw9-Ajyb"
 
 [postMerge]
 path = "scripts/post-merge.sh"

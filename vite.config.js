@@ -48,7 +48,7 @@ import { filterTrailing24h, parseFirmsCsv } from './src/data/firmsCsv.js';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { defineConfig } from 'vite';
-import { loadAndApplyGevEnv } from './src/gevEnv.js';
+import { loadAndApplyGevEnv, loadGevEnv } from './src/gevEnv.js';
 import { applyEncoderRuntimeEnv } from './src/encoderRuntime.js';
 import cesium from 'vite-plugin-cesium';
 import { createYoutubeProxyMiddleware } from './src/youtubeProxy.js';
@@ -99,6 +99,20 @@ let replitAdminAuthSingleton = null;
 let publicCommandRuntimeSingleton = null;
 let ownerLiveChatQueueSingleton = null;
 let youtubeTrendingSingleton = null;
+
+function devFreshDotenv(key) {
+  const name = String(key || '').trim();
+  if (!/^[A-Z_][A-Z0-9_]*$/i.test(name)) return '';
+  const inherited = Object.prototype.hasOwnProperty.call(process.env, name)
+    ? process.env[name]
+    : undefined;
+  if (inherited !== undefined) delete process.env[name];
+  try {
+    return String(loadGevEnv('development', __dirname, '')[name] || '');
+  } finally {
+    if (inherited !== undefined) process.env[name] = inherited;
+  }
+}
 
 function sharedYoutubeTrending() {
   if (!youtubeTrendingSingleton) {
@@ -7917,6 +7931,14 @@ function adminConsoleApi() {
   });
   const screenshotPlayer = createScreenshotPlayerServer({
     authorizeAdmin: createAdminSessionAuthorizer({ auth, replitAuth }),
+    // Replit Secrets/runtime environment always wins. The fresh dotenv read is
+    // a development fallback for local workspaces where the Secrets UI is not
+    // available; it never replaces a configured runtime secret.
+    readToken: () => String(
+      process.env.SCREENSHOT_PLAYER_TOKEN
+      || devFreshDotenv('SCREENSHOT_PLAYER_TOKEN')
+      || '',
+    ).trim(),
   });
   const gevApi = createGevApiMiddleware({
     auth: sharedAdminAuth(),

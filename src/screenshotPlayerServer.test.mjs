@@ -174,6 +174,31 @@ test('mutations accept admin session auth and reject anonymous requests', async 
   assert.equal(allowed.status, 201);
 });
 
+test('bearer authentication reads the configured token for each request', async () => {
+  let token = '';
+  const { server } = fixture({
+    readToken: () => token,
+    authorizeAdmin: () => null,
+  });
+  const upload = multipart();
+  const before = await invoke(server.middleware, {
+    method: 'POST',
+    url: '/api/screenshot-player/upload',
+    headers: { authorization: 'Bearer later-token', 'content-type': upload.type },
+    body: upload.body,
+  });
+  assert.equal(before.status, 401);
+
+  token = 'later-token';
+  const after = await invoke(server.middleware, {
+    method: 'POST',
+    url: '/api/screenshot-player/upload',
+    headers: { authorization: 'Bearer later-token', 'content-type': upload.type },
+    body: upload.body,
+  });
+  assert.equal(after.status, 201);
+});
+
 test('invalid media and files over 10 MB are refused', async () => {
   const { server } = fixture();
   const fake = multipart({ type: 'image/png', data: Buffer.from('not png') });
