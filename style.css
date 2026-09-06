@@ -23461,7 +23461,7 @@ body > #cesium-credits,
    Final cascade authority: compact the right rail to an 8px rhythm and keep
    Hermes, Live Comments, and Top Chat in one full-width scrolling column. */
 :root {
-  --youtube-chat-rail-width: min(22rem, calc(100vw - 1rem)) !important;
+  --youtube-chat-rail-width: min(18rem, calc(100vw - 1rem)) !important;
   --youtube-east-band: var(--youtube-chat-rail-width) !important;
 }
 

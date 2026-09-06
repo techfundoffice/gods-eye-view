@@ -642,7 +642,7 @@ test('Youtube Chat rail uses one compact full-width scrolling column', () => {
   const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const finalRailRules = css.slice(css.lastIndexOf('/* === GEV_EAST_RAIL_SINGLE_COLUMN_V1 ==='));
 
-  assert.match(finalRailRules, /--youtube-chat-rail-width:\s*min\(22rem,\s*calc\(100vw - 1rem\)\)\s*!important/);
+  assert.match(finalRailRules, /--youtube-chat-rail-width:\s*min\(18rem,\s*calc\(100vw - 1rem\)\)\s*!important/);
   assert.match(finalRailRules, /#admin-stamp-stack \{[\s\S]*?left:\s*auto\s*!important;[\s\S]*?right:\s*0\s*!important;[\s\S]*?width:\s*var\(--youtube-chat-rail-width\)\s*!important;[\s\S]*?max-width:\s*var\(--youtube-chat-rail-width\)\s*!important;/);
   assert.match(finalRailRules, /\.youtube-comments-panel-inner \{[\s\S]*?overflow-x:\s*hidden !important;[\s\S]*?overflow-y:\s*auto !important;/);
   assert.match(finalRailRules, /\.youtube-chat-cards \{[\s\S]*?flex-direction:\s*column !important;[\s\S]*?gap:\s*8px !important;[\s\S]*?overflow:\s*visible !important;/);
