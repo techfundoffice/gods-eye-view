@@ -1198,7 +1198,7 @@ export function createAutoPilotDirector(options = {}) {
               };
               bubble(
                 req.author
-                  ? `@${req.author} asked for weather in ${req.city.label} — taking us there.`
+                  ? `@${String(req.author || "").replace(/^@+/, "")} asked for weather in ${req.city.label} — taking us there.`
                   : `Chat asked for weather in ${req.city.label} — taking us there.`,
               );
             }
@@ -1272,13 +1272,13 @@ export function createAutoPilotDirector(options = {}) {
     }
     weatherQueue.push({
       city,
-      author: String(meta.author || '').slice(0, 40),
+      author: String(meta.author || '').replace(/^@+/, '').slice(0, 40),
       raw: parsed.raw,
       at: Date.now(),
     });
     bubble(
       meta.author
-        ? `Queued weather hop for @${String(meta.author).slice(0, 40)} → ${city.label}.`
+        ? `Queued weather hop for @${String(meta.author || '').replace(/^@+/, '').slice(0, 40)} → ${city.label}.`
         : `Queued weather hop → ${city.label}. Coming up.`,
     );
     return { ok: true, city, queueLength: weatherQueue.length };
