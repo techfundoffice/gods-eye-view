@@ -15,6 +15,7 @@ import {
 } from './youtubeCommentHarness.js';
 import { validateViewIntent } from './youtubeViewAgent.js';
 import { isLoopbackAddress } from './youtubeOAuth.js';
+import { OWNER_LIVECHAT_TAG } from './ownerLiveChatQueue.js';
 
 const MAX_CONTINUATION = 4096;
 const VIEWER_IDENTITY_PARAMS = ['videoId', 'liveChatId', 'broadcastId', 'session', 'sessionId', 'authorization'];
@@ -156,6 +157,7 @@ function publicFeedBody(identity, extras = {}) {
  * @param {() => Promise<Function|{call: Function, ownerKey?: string}|null>} [options.getOwnerCall]
  * @param {Function} [options.now]
  * @param {object|null} [options.commandRuntime]
+ * @param {(req: object) => Promise<object|null>} [options.authorizeRequest]
  */
 export function createYoutubeHomepageChatMiddleware({
   ingest = null,
@@ -165,6 +167,7 @@ export function createYoutubeHomepageChatMiddleware({
   getOwnerCall = null,
   now = Date.now,
   commandRuntime = null,
+  authorizeRequest = null,
 } = {}) {
   const ownerDiscovery = discovery || (typeof getOwnerCall === 'function'
     ? createOwnerLiveDiscovery({ getCall: getOwnerCall })
@@ -201,9 +204,83 @@ export function createYoutubeHomepageChatMiddleware({
     getBinding: () => lastBinding,
   });
 
+  function ownerChatExtras() {
+    const snap = commandRuntime?.getOwnerChatStatus?.();
+    return snap && typeof snap === 'object'
+      ? { ownerChat: snap }
+      : { ownerChat: { tag: OWNER_LIVECHAT_TAG, status: 'ready', queued: 0, posted: [] } };
+  }
+
+  function isOwnerEcho(item) {
+    if (!item) return false;
+    if (item.skipAgent === true || item.ownerPosted === true) return true;
+    if (typeof commandRuntime?.ownerChatWasPosted !== 'function') return false;
+    return Boolean(
+      (item.id && commandRuntime.ownerChatWasPosted(item.id))
+      || (item.text && commandRuntime.ownerChatWasPosted(item.text)),
+    );
+  }
+
+  async function registerUnlessOwnerEcho(item, binding) {
+    if (!item || isOwnerEcho(item)) return { recognized: false, ownerEcho: true };
+    return commandRuntime?.registerMessage?.(item, binding);
+  }
+
+  async function allowOwnerChatPost(req) {
+    const loopback = isLoopbackAddress(req.socket?.remoteAddress || req.connection?.remoteAddress);
+    if (loopback) return true;
+    if (typeof authorizeRequest !== 'function') return false;
+    try {
+      const authorization = await authorizeRequest(req);
+      return Boolean(authorization?.canWrite);
+    } catch {
+      return false;
+    }
+  }
+
+  function postOwnerChat(body = {}) {
+    const text = boundedText(body.text, 2000);
+    const id = boundedText(body.id || body.commandId, 180);
+    if (!id || !text) return { ok: false, status: 'invalid', reason: 'id and text required' };
+    const result = commandRuntime?.enqueueOwnerChat?.({
+      id,
+      text,
+      source: boundedText(body.source, 32) || 'hermes-box',
+    }, lastBinding) || commandRuntime?.postOwnerChat?.({
+      id,
+      text,
+      source: boundedText(body.source, 32) || 'hermes-box',
+    }, lastBinding);
+    return result || { ok: false, status: 'unavailable', reason: 'Owner chat queue is not wired' };
+  }
+
   return async function youtubeHomepageChatMiddleware(req, res) {
     const method = String(req.method || 'GET').toUpperCase();
     const parsed = new URL(String(req.url || '/'), 'http://internal');
+    if (parsed.pathname === '/owner-chat') {
+      if (method !== 'POST') {
+        sendJson(res, 405, { error: { kind: 'method', message: 'POST only' } });
+        return;
+      }
+      if (!await allowOwnerChatPost(req)) {
+        sendJson(res, 403, { error: { kind: 'forbidden', message: 'Owner live-chat post requires the channel session.' } });
+        return;
+      }
+      let body = {};
+      try { body = await readJsonBody(req); }
+      catch (error) {
+        sendJson(res, error.status || 400, { error: { kind: 'invalid', message: error.message } });
+        return;
+      }
+      const result = postOwnerChat(body);
+      sendJson(res, 200, {
+        ok: result?.ok !== false,
+        tag: OWNER_LIVECHAT_TAG,
+        ...result,
+        ownerChat: commandRuntime?.getOwnerChatStatus?.() || { status: result?.status || 'error' },
+      });
+      return;
+    }
     if (parsed.pathname === '/inject') {
       const loopback = isLoopbackAddress(req.socket?.remoteAddress || req.connection?.remoteAddress);
       if (!loopback) {
@@ -252,10 +329,10 @@ export function createYoutubeHomepageChatMiddleware({
         liveChatId,
       };
       const item = publicMessage(raw, videoId, now, { commandsEnabled: true });
-      const registered = item ? await commandRuntime?.registerMessage?.(item, lastBinding) : { recognized: false };
+      const registered = item ? await registerUnlessOwnerEcho(item, lastBinding) : { recognized: false };
       const commands = await commandRuntime?.statuses?.(lastBinding) || [];
       void Promise.resolve(commandRuntime?.deliverReplies?.(lastBinding)).catch(() => {});
-      sendJson(res, 200, { ok: true, item, registered, commands: commands.slice(-5) });
+      sendJson(res, 200, { ok: true, item, registered, commands: commands.slice(-5), ...ownerChatExtras() });
       return;
     }
     if ((parsed.pathname.startsWith('/executor') || parsed.pathname.startsWith('/agent')) && executorMiddleware) {
@@ -294,7 +371,7 @@ export function createYoutubeHomepageChatMiddleware({
         : [];
       if (live && items.length) {
         for (const item of items) {
-          void Promise.resolve(commandRuntime?.registerMessage?.(item, lastBinding)).catch(() => {});
+          void Promise.resolve(registerUnlessOwnerEcho(item, lastBinding)).catch(() => {});
         }
       }
       void Promise.resolve(commandRuntime?.deliverReplies?.(lastBinding)).catch(() => {});
@@ -305,6 +382,7 @@ export function createYoutubeHomepageChatMiddleware({
         updatedAt: Math.max(0, Number(snap.updatedAt) || now()),
         snapshotAgeMs: Math.max(0, Number(snap.snapshotAgeMs) || 0),
         commands,
+        ...ownerChatExtras(),
         ...(snap.error?.kind || snap.error?.message ? {
           error: {
             kind: boundedText(snap.error.kind, 40),
@@ -341,7 +419,7 @@ export function createYoutubeHomepageChatMiddleware({
 
     if (!verifiedLive) {
       const commands = await commandRuntime?.statuses?.({ ...lastBinding, commandsEnabled: false }) || [];
-      const extras = { commands };
+      const extras = { commands, ...ownerChatExtras() };
       if (identity.error?.kind || identity.error?.message) {
         extras.error = {
           kind: boundedText(identity.error.kind, 40),
@@ -361,7 +439,7 @@ export function createYoutubeHomepageChatMiddleware({
       const binding = lastBinding;
       if (items.length) {
         for (const item of items) {
-          void Promise.resolve(commandRuntime?.registerMessage?.(item, binding)).catch(() => {});
+          void Promise.resolve(registerUnlessOwnerEcho(item, binding)).catch(() => {});
         }
       }
       const commands = await commandRuntime?.statuses?.(binding) || [];
@@ -371,6 +449,7 @@ export function createYoutubeHomepageChatMiddleware({
         nextPageToken: boundedText(result.nextPageToken, MAX_CONTINUATION),
         pollingIntervalMillis: Math.max(5_000, Math.min(30_000, Number(result.pollingIntervalMillis) || 5_000)),
         commands,
+        ...ownerChatExtras(),
       }));
     } catch (error) {
       if (isStaleLiveChatError(error)) invalidate();
@@ -378,7 +457,8 @@ export function createYoutubeHomepageChatMiddleware({
         ? boundedText(error?.kind === 'ended' ? 'ended' : (error?.kind || 'unavailable'), 40)
         : boundedText(error?.kind || 'upstream', 40);
       const failedStatus = kind === 'ended' ? 'ended' : kind === 'authentication' ? 'unauthenticated' : 'unavailable';
-      lastBinding = { videoId: '', generation, commandsEnabled: false };
+      lastBinding = { videoId: '', generation, commandsEnabled: false, status: failedStatus, ended: kind === 'ended' };
+      void Promise.resolve(commandRuntime?.deliverReplies?.(lastBinding)).catch(() => {});
       const commands = await commandRuntime?.statuses?.(lastBinding) || [];
       sendJson(res, 200, publicFeedBody({
         active: false,
@@ -394,6 +474,7 @@ export function createYoutubeHomepageChatMiddleware({
         },
         pollingIntervalMillis: 10_000,
         commands,
+        ...ownerChatExtras(),
       }));
     }
   };

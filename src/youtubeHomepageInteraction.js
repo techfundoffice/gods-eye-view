@@ -1,5 +1,6 @@
 import { PUBLIC_HELP_REPLY } from './youtubePublicCommandPolicy.js';
 import { contextualFollowUps, formatUtcTime, FOLLOW_UP_WINDOW_MS } from './voice/nextchat.js';
+import { ownerChatFingerprint } from './ownerLiveChatQueue.js';
 
 /** Browser wait for local /feed memory. Not the YouTube InnerTube interval. */
 export const MEMORY_POLL_LIVE_MS = 800;
@@ -114,8 +115,10 @@ export function createYoutubeHomepageInteraction({
   const liveComments = [];
   let broadcastTitle = '';
   const badge = documentRef?.getElementById?.('gev-nextchat-live-badge') || null;
+  const ownerStatusEl = documentRef?.getElementById?.('gev-owner-chat-status') || null;
   const ticker = documentRef?.getElementById?.('live-news-ticker') || null;
   const tickerUrl = documentRef?.getElementById?.('live-news-ticker-url') || null;
+  const ownerPrints = new Set();
 
 
   function commentsPanelEls() {
@@ -261,6 +264,72 @@ export function createYoutubeHomepageInteraction({
     }
   }
 
+  function paintOwnerChatStatus(payload) {
+    const snap = payload?.ownerChat && typeof payload.ownerChat === 'object' ? payload.ownerChat : {};
+    const state = safeText(snap.status, 16) || 'off';
+    if (ownerStatusEl) {
+      ownerStatusEl.hidden = false;
+      ownerStatusEl.dataset.state = state;
+      ownerStatusEl.textContent = `owner ${state}`;
+    }
+  }
+
+  function rememberOwnerPrint(text) {
+    const print = ownerChatFingerprint(text);
+    if (!print) return '';
+    ownerPrints.add(print);
+    while (ownerPrints.size > MAX_SEEN) ownerPrints.delete(ownerPrints.values().next().value);
+    return print;
+  }
+
+  function appendOwnerComment(item, { optimistic = false } = {}) {
+    const text = safeText(item?.text, 500);
+    const print = rememberOwnerPrint(text);
+    if (!text || !print) return false;
+    const id = safeText(item.id || item.youtubeId, 160) || `owner-chat:${print}`;
+    if (seen.has(`${videoId}:${id}`) || liveComments.some((row) => ownerChatFingerprint(row.text) === print)) {
+      remember(`${videoId}:${id}`);
+      return false;
+    }
+    remember(`${videoId}:${id}`);
+    liveComments.unshift({
+      id,
+      author: safeText(item.author, 80) || 'cloudcomputerai',
+      authorHandle: safeText(item.authorHandle, 80) || '@cloudcomputerai',
+      text,
+      publishedAt: safeText(item.publishedAt, 40) || new Date(now()).toISOString(),
+      replyState: 'display',
+      replyAt: '',
+      isChatOwner: true,
+      optimistic,
+    });
+    while (liveComments.length > MAX_PANEL_COMMENTS) liveComments.pop();
+    nextchat?.publishViewerMessage?.({
+      author: 'cloudcomputerai',
+      authorHandle: '@cloudcomputerai',
+      text,
+      metadata: {
+        source: 'owner-chat',
+        commentId: id,
+        videoId,
+        generation,
+        receivedAt: new Date(now()).toISOString(),
+        actionState: 'chat',
+        actionCount: 0,
+      },
+    });
+    return true;
+  }
+
+  function applyOptimisticOwnerPosts(payload) {
+    const posted = Array.isArray(payload?.ownerChat?.posted) ? payload.ownerChat.posted : [];
+    let added = false;
+    for (const item of posted) {
+      if (appendOwnerComment(item, { optimistic: true })) added = true;
+    }
+    return added;
+  }
+
   async function readViewContext() {
     if (typeof getViewContext !== 'function') return {};
     try {
@@ -373,6 +442,24 @@ export function createYoutubeHomepageInteraction({
     for (const message of items || []) {
       const id = `${safeText(message.videoId, 80)}:${safeText(message.id, 160)}`;
       if (!message.id || seen.has(id)) continue;
+      const print = ownerChatFingerprint(message.text);
+      const ownerEcho = message.isChatOwner === true
+        || message.ownerPosted === true
+        || message.skipAgent === true
+        || (print && ownerPrints.has(print));
+      if (ownerEcho) {
+        remember(id);
+        if (print && !liveComments.some((row) => ownerChatFingerprint(row.text) === print)) {
+          appendOwnerComment({
+            id: message.id,
+            text: message.text,
+            author: message.author,
+            authorHandle: message.authorHandle,
+            publishedAt: message.publishedAt,
+          });
+        }
+        continue;
+      }
       remember(id);
       const actions = Array.isArray(message.actions) ? message.actions : [];
       const agentRequested = Boolean(message.agentMode);
@@ -602,6 +689,7 @@ export function createYoutubeHomepageInteraction({
                   : 'YT chat is waiting for an active broadcast',
             state,
           );
+          paintOwnerChatStatus(payload);
         }
       } else {
         const nextVideoId = safeText(payload.videoId, 80);
@@ -613,6 +701,7 @@ export function createYoutubeHomepageInteraction({
           lastActionAt = 0;
           commandStates.clear();
           liveComments.length = 0;
+          ownerPrints.clear();
         }
         videoId = nextVideoId;
         generation = nextGeneration;
@@ -622,6 +711,8 @@ export function createYoutubeHomepageInteraction({
         continuation = safeText(payload.nextPageToken, 4096) || continuation;
         setTickerUrl(payload.watchUrl, true);
         setStatus(`YT LIVE · showing every comment from ${safeText(payload.title || videoId, 100)}`, 'live');
+        paintOwnerChatStatus(payload);
+        applyOptimisticOwnerPosts(payload);
         await ingest(payload.items || []);
         renderLiveCommentsPanel({
           active: true,

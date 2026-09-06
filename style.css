@@ -11494,6 +11494,40 @@ body.recording-mode .admin-launch {
   color: #ffb347;
 }
 
+.gev-owner-chat-status {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  border: 1px solid rgba(150, 160, 170, 0.35);
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: lowercase;
+}
+
+.gev-owner-chat-status[data-state='posted'],
+.gev-owner-chat-status[data-state='ready'] {
+  border-color: rgba(80, 220, 180, 0.55);
+  color: #8ff5d2;
+}
+
+.gev-owner-chat-status[data-state='posting'] {
+  border-color: rgba(120, 200, 255, 0.55);
+  color: #b8f7ff;
+}
+
+.gev-owner-chat-status[data-state='quota'],
+.gev-owner-chat-status[data-state='error'] {
+  border-color: rgba(255, 179, 71, 0.7);
+  color: #ffb347;
+}
+
+.gev-owner-chat-status[data-state='no-live'],
+.gev-owner-chat-status[data-state='off'] {
+  color: var(--text-dim);
+}
+
 .gev-nextchat-guidance {
   display: grid;
   gap: 3px;

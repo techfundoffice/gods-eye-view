@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
@@ -791,4 +792,68 @@ test('vite homepage middleware is constructed with commandRuntime', () => {
   const src = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8');
   assert.match(src, /createYoutubePublicCommandRuntime\s*\(/);
   assert.match(src, /createYoutubeHomepageChatMiddleware\(\s*\{[\s\S]*commandRuntime/);
+  assert.match(src, /setYoutubePoster/);
+  assert.match(src, /setOwnerChatPostedHandler/);
+});
+
+test('owner-chat posts from loopback and skips owner echoes in register', async () => {
+  const registered = [];
+  const enqueued = [];
+  const middleware = createYoutubeHomepageChatMiddleware({
+    discoverActive: async () => liveIdentity(),
+    listChat: async () => ({
+      items: [{
+        id: 'owner-1',
+        snippet: { displayMessage: 'Framing Earth.', publishedAt: '2026-09-06T00:00:00.000Z' },
+        authorDetails: { displayName: 'cloudcomputerai', isChatOwner: true },
+        isChatOwner: true,
+      }],
+      nextPageToken: '',
+      pollingIntervalMillis: 5000,
+    }),
+    commandRuntime: {
+      registerMessage: async (item) => { registered.push(item.id); },
+      enqueueOwnerChat: (item) => {
+        enqueued.push(item);
+        return { ok: true, status: 'ready', enqueued: 1 };
+      },
+      ownerChatWasPosted: (value) => String(value).includes('Framing Earth') || String(value) === 'owner-1',
+      getOwnerChatStatus: () => ({ status: 'posted', queued: 0, posted: [] }),
+      statuses: async () => [],
+    },
+  });
+  const feed = await invoke(middleware, '/feed');
+  assert.equal(feed.status, 200);
+  assert.deepEqual(registered, []);
+  assert.equal(feed.body.ownerChat.status, 'posted');
+
+  const posted = await new Promise((resolve, reject) => {
+    const req = new EventEmitter();
+    req.method = 'POST';
+    req.url = '/owner-chat';
+    req.socket = { remoteAddress: '127.0.0.1' };
+    const res = {
+      statusCode: 0,
+      setHeader() {},
+      end(value) {
+        resolve({
+          status: this.statusCode,
+          body: JSON.parse(String(value || '{}')),
+        });
+      },
+    };
+    Promise.resolve(middleware(req, res)).catch(reject);
+    setTimeout(() => {
+      req.emit('data', Buffer.from(JSON.stringify({
+        id: 'bubble:nc_1',
+        text: 'Now over Tokyo.',
+        source: 'hermes-box',
+      })));
+      req.emit('end');
+    }, 0);
+  });
+  assert.equal(posted.status, 200);
+  assert.equal(posted.body.ok, true);
+  assert.equal(enqueued[0].id, 'bubble:nc_1');
+  assert.equal(enqueued[0].text, 'Now over Tokyo.');
 });

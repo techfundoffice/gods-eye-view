@@ -153,6 +153,7 @@ function sharedPublicCommandRuntime() {
   if (!publicCommandRuntimeSingleton) {
     publicCommandRuntimeSingleton = createYoutubePublicCommandRuntime({
       interpret: (input, opts) => sharedHermesHarness().interpret(input, opts),
+      persistOwnerChatSent: '.gev-cache/owner-livechat-sent.json',
     });
     void publicCommandRuntimeSingleton.rotateExecutor();
   }
@@ -7687,10 +7688,34 @@ export function youtubeProxy({
       });
     },
   }));
+  commandRuntime.setOwnerChatPostedHandler?.((job, result) => {
+    const youtubeId = String(result?.messageId || '').trim();
+    const text = String(job?.text || '').trim();
+    if (!text) return;
+    commandRuntime.rememberOwnerChat?.(job.id, text, youtubeId);
+    commentIngest?.inject?.({
+      id: youtubeId || `owner-chat:${job.id}`,
+      videoId: job.videoId || commentIngest?.snapshot?.()?.videoId || '',
+      snippet: {
+        displayMessage: text,
+        publishedAt: new Date().toISOString(),
+      },
+      authorDetails: {
+        displayName: 'cloudcomputerai',
+        isChatOwner: true,
+      },
+      authorHandle: '@cloudcomputerai',
+      isChatOwner: true,
+      skipAgent: true,
+      ownerPosted: true,
+      text,
+    });
+  });
   const homepageChatMiddleware = createYoutubeHomepageChatMiddleware({
     ingest: commentIngest,
     commandRuntime,
     getOwnerCall,
+    authorizeRequest: oauth.authorizeRequest,
   });
   const envStreamKey = String(process.env.YOUTUBE_STREAM_KEY || '').trim();
   let autoGoLiveRetryTimer = null;
