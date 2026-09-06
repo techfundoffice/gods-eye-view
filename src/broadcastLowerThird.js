@@ -6,7 +6,7 @@ function finite(value) { const n = Number(value); return Number.isFinite(n); }
 
 export function initBroadcastLowerThird({ documentRef = globalThis.document, fetchImpl = globalThis.fetch, getAutoPilot = () => globalThis.__gevAutoPilot, intervalMs = 15_000 } = {}) {
   const root = documentRef?.getElementById?.('broadcast-lower-third');
-  if (!root) return { refresh: async () => {}, stop: () => {} };
+  if (!root) return { refresh: async () => {}, stop: () => {}, applyPlace: async () => {} };
   const cityEl = root.querySelector('[data-broadcast-city]');
   const headlineEl = root.querySelector('[data-broadcast-headline]');
   const tempEl = root.querySelector('[data-broadcast-temp]');
@@ -14,30 +14,51 @@ export function initBroadcastLowerThird({ documentRef = globalThis.document, fet
   const windEl = root.querySelector('[data-broadcast-wind]');
   const tickerEl = root.querySelector('[data-broadcast-ticker]');
   const stateEl = root.querySelector('[data-broadcast-state]');
+  const brandImg = root.querySelector('.broadcast-brand-crop img, #broadcast-brand-thumb');
   let stopped = false;
   let timer = null;
   let lastKey = '';
+  /** @type {{ city: string, headline?: string, imageUrl?: string } | null} */
+  let screenshotOverride = null;
   const coordsCache = new Map();
   const weatherCache = new Map();
 
   function currentStop() {
+    if (screenshotOverride?.city) {
+      return {
+        state: { running: true },
+        city: text(screenshotOverride.city, 'Weather desk'),
+        cityId: text(screenshotOverride.city),
+        headline: text(screenshotOverride.headline),
+        imageUrl: text(screenshotOverride.imageUrl),
+        fromScreenshot: true,
+      };
+    }
     const state = getAutoPilot?.()?.getState?.() || {};
     const log = Array.isArray(state.visitLog) ? state.visitLog : [];
     const row = state.currentStop || log.at(-1) || {};
-    return { state, city: text(row.label || row.city, 'World weather desk'), cityId: text(row.id || row.cityId) };
+    return { state, city: text(row.label || row.city, 'World weather desk'), cityId: text(row.id || row.cityId), fromScreenshot: false };
   }
 
   function render(stop, weather = null) {
     const city = stop.city || 'World weather desk';
     if (cityEl) cityEl.textContent = city.toUpperCase();
-    if (stateEl) stateEl.textContent = stop.state?.running ? 'LIVE' : 'STANDBY';
-    if (headlineEl) headlineEl.textContent = weather?.line || `Live weather desk · ${city}`;
+    if (stateEl) stateEl.textContent = (stop.state?.running || stop.fromScreenshot) ? 'LIVE' : 'STANDBY';
+    if (brandImg && stop.imageUrl) {
+      brandImg.src = stop.imageUrl;
+      brandImg.alt = stop.headline || city || 'Weather screenshot';
+    }
+    if (headlineEl) {
+      headlineEl.textContent = stop.headline
+        || weather?.line
+        || `Live weather desk · ${city}`;
+    }
     if (tempEl) tempEl.textContent = weather && finite(weather.temperature) ? `${Math.round(weather.temperature)}°` : '--°';
     if (labelEl) labelEl.textContent = weather?.label || 'Awaiting forecast';
     if (windEl) windEl.textContent = weather && finite(weather.wind) ? `${Math.round(weather.wind)} km/h` : '-- km/h';
     if (tickerEl) {
       const slots = (weather?.forecast || []).map((item) => `${item.day} ${item.high}° ${item.label}`).join('  ·  ');
-      tickerEl.textContent = `${new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).format(new Date())} PT  ·  ${city}  ·  ${slots || 'Forecast updating'}`;
+      tickerEl.textContent = `${new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).format(new Date())} PT  ·  ${city}  ·  ${slots || stop.headline || 'Forecast updating'}`;
     }
   }
 
@@ -73,12 +94,29 @@ export function initBroadcastLowerThird({ documentRef = globalThis.document, fet
   async function refresh() {
     if (stopped) return;
     const stop = currentStop();
-    const key = `${stop.city}:${stop.state?.running ? 'live' : 'standby'}`;
+    const key = `${stop.city}:${stop.state?.running ? 'live' : 'standby'}:${stop.imageUrl || ''}:${stop.headline || ''}`;
     if (key !== lastKey) { lastKey = key; render(stop); }
     try { render(stop, await weatherFor(stop)); } catch { render(stop); }
     if (!stopped) timer = setTimeout(() => void refresh(), intervalMs);
   }
+
+  async function applyPlace({ city, headline, imageUrl } = {}) {
+    const nextCity = text(city);
+    if (!nextCity) return;
+    screenshotOverride = {
+      city: nextCity,
+      headline: text(headline) || undefined,
+      imageUrl: text(imageUrl) || undefined,
+    };
+    lastKey = '';
+    const stop = currentStop();
+    render(stop);
+    try { render(stop, await weatherFor(stop)); } catch { /* ignore */ }
+  }
+
   function stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; }
+  const api = { refresh, stop, applyPlace };
+  try { globalThis.__gevBroadcastLowerThird = api; } catch { /* ignore */ }
   void refresh();
-  return { refresh, stop };
+  return api;
 }

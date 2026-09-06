@@ -23371,3 +23371,81 @@ body > #cesium-credits,
   }
 }
 /* === /GEV_SCREENSHOT_WEATHER_DESK_LOWER_V1 === */
+
+/* === GEV_SCREENSHOT_PLAYER_TICKER_V1 ===
+   One horizontal scrolling ticker under Screenshot Player — not a vertical stack. */
+#gev-screenshot-player > .gev-home-video-status,
+#gev-screenshot-player > .gev-home-video-now,
+#gev-screenshot-player > .gev-home-video-hint,
+#gev-screenshot-player .gev-screenshot-player-format {
+  display: none !important;
+}
+
+#gev-screenshot-player > .gev-home-video-bar {
+  justify-content: flex-end !important;
+}
+
+.gev-screenshot-player-ticker {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  border: 1px solid rgba(120, 200, 255, 0.28) !important;
+  border-radius: 0.25rem !important;
+  background: rgba(4, 14, 22, 0.92) !important;
+  pointer-events: none !important;
+}
+
+.gev-screenshot-player-ticker-viewport {
+  overflow: hidden !important;
+  width: 100% !important;
+  min-height: 1.15rem !important;
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+}
+
+.gev-screenshot-player-ticker-track {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  width: max-content !important;
+  gap: 3rem !important;
+  white-space: nowrap !important;
+  animation: gev-screenshot-player-ticker-scroll 28s linear infinite;
+}
+
+.gev-screenshot-player-ticker-text {
+  display: inline-block !important;
+  flex: 0 0 auto !important;
+  padding: 0.2rem 0.55rem !important;
+  color: #d7f0ff !important;
+  font: 600 10px/1.2 var(--font-mono) !important;
+  letter-spacing: 0.04em !important;
+  white-space: nowrap !important;
+  writing-mode: horizontal-tb !important;
+  text-orientation: mixed !important;
+}
+
+#gev-screenshot-player[data-size="lg"] .gev-screenshot-player-ticker {
+  display: none !important;
+}
+
+@keyframes gev-screenshot-player-ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gev-screenshot-player-ticker-track {
+    animation: none !important;
+    transform: none !important;
+  }
+  .gev-screenshot-player-ticker-text[aria-hidden="true"] {
+    display: none !important;
+  }
+}
+/* === /GEV_SCREENSHOT_PLAYER_TICKER_V1 === */

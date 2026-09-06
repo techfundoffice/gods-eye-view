@@ -97,7 +97,53 @@ export async function maybeRunGlobeAction(prompt, windowRef, injectedRunner = nu
   }
   if (typeof runner !== 'function') return null;
 
+
   const slash = resolvePublicSlashTool(raw);
+  if (slash.ok && slash.weather) {
+    let query = String(slash.request || '').replace(/[.?!]+$/, '').trim();
+    if (!query) {
+      try {
+        const cur = windowRef?.__gevScreenshotPlayer?.getCurrent?.();
+        query = String(cur?.place || '').trim();
+      } catch { /* ignore */ }
+    }
+    if (!query) {
+      try {
+        const res = await fetch('/api/screenshot-player', { headers: { Accept: 'application/json' } });
+        const data = await res.json().catch(() => ({}));
+        const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+        const title = String(items[0]?.title || '');
+        const parts = title.split(/\s*[·|]\s*/).map((p) => p.trim()).filter(Boolean);
+        let candidate = parts.length >= 2 ? parts[parts.length - 1] : title;
+        candidate = candidate
+          .replace(/^CCAI\s+Weather\b/i, '')
+          .replace(/\b(live radar|forecast highs|severe storm threat|hermes.*?|holiday sunday briefing|storm watch)\b/gi, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (/^southeast$/i.test(candidate)) candidate = 'Southeast United States';
+        if (/^carolinas$/i.test(candidate)) candidate = 'Carolinas';
+        query = candidate;
+      } catch { /* ignore */ }
+    }
+    if (!query) query = 'Southeast United States';
+    try {
+      const fly = await runner('fly_to_location', { query, viewMode: 'overview', waitForArrival: true });
+      try {
+        await runner('toggle_layer', { layerId: 'rainviewer-radar', enabled: true });
+      } catch {
+        try { await runner('toggle_layer', { id: 'rainviewer-radar', enabled: true }); } catch { /* optional */ }
+      }
+      return {
+        ...(fly && typeof fly === 'object' ? fly : { ok: true }),
+        reply: `Weather desk · ${query}`,
+        source: 'slash',
+        command: '/weather',
+      };
+    } catch (error) {
+      return { ok: false, error: error?.message || 'weather desk fly failed', command: '/weather', source: 'slash' };
+    }
+  }
+
   if (slash.ok) {
     if (!slash.tool) {
       return { ok: true, action: 'help', reply: slash.reply || PUBLIC_HELP_REPLY, source: 'slash' };
@@ -1407,6 +1453,7 @@ export function initHermesBoxChat({
       return 'Other';
     };
     const PLACE_DEFAULTS = {
+      '/weather': '',
       '/auto-pilot': 'on',
       '/search-location': 'New York, NY',
       '/street-level': 'New York, NY',
@@ -1424,6 +1471,7 @@ export function initHermesBoxChat({
       '/z': '',
     };
     const PLACE_HINTS = {
+      '/weather': 'place (optional — defaults to Screenshot Player)',
       '/auto-pilot': 'on|off',
       '/search-location': 'New York, NY',
       '/street-level': 'New York, NY',
@@ -1448,7 +1496,14 @@ export function initHermesBoxChat({
     );
 
     const populateSkillsSelect = () => {
-      // Default shown above /skills: /auto-pilot
+      // Default shown above /skills: /weather (Screenshot Player desk), then /auto-pilot
+      const weatherOpt = documentRef.createElement('option');
+      weatherOpt.value = '/weather';
+      weatherOpt.textContent = '/weather';
+      weatherOpt.title = PUBLIC_COMMAND_REGISTRY['/weather']?.description || 'Weather desk from Screenshot Player';
+      weatherOpt.dataset.requiresText = '0';
+      weatherOpt.dataset.mode = 'weather';
+
       const autoOpt = documentRef.createElement('option');
       autoOpt.value = '/auto-pilot';
       autoOpt.textContent = '/auto-pilot';
@@ -1460,13 +1515,13 @@ export function initHermesBoxChat({
       skillsLabel.value = '';
       skillsLabel.textContent = '/skills';
 
-      select.replaceChildren(autoOpt, skillsLabel);
+      select.replaceChildren(weatherOpt, autoOpt, skillsLabel);
 
       const buckets = new Map();
       for (const name of GROUP_ORDER) buckets.set(name, []);
 
       const entries = Object.values(PUBLIC_COMMAND_REGISTRY || {})
-        .filter((e) => e && e.enabled !== false && e.command && e.command !== '/auto-pilot')
+        .filter((e) => e && e.enabled !== false && e.command && e.command !== '/auto-pilot' && e.command !== '/weather' && e.command !== '/autopilot')
         .slice()
         .sort((a, b) => String(a.command).localeCompare(String(b.command)));
 
@@ -1493,7 +1548,7 @@ export function initHermesBoxChat({
         select.append(og);
       }
 
-      select.value = '/auto-pilot';
+      select.value = '/weather';
     };
     populateSkillsSelect();
 
@@ -1577,6 +1632,11 @@ export function initHermesBoxChat({
       try {
         // Route through ask() so it behaves like a fake user send:
         // user bubble, leave starters, Hermes narration in the thread.
+        if (skill === '/weather') {
+          if (input) input.value = '';
+          await ask('/weather', { source: 'skills-weather' });
+          return;
+        }
         if (skill === '/auto-pilot' || skill === '/autopilot' || parseAutoPilotIntent(skill)) {
           if (input) input.value = '';
           await ask(skill === '/autopilot' ? '/auto-pilot' : skill, { source: 'skills-auto' });
@@ -1595,8 +1655,12 @@ export function initHermesBoxChat({
         }
       } finally {
         hidePlace();
-        // Keep /auto-pilot selected as the default affordance.
-        try { select.value = skill === '/auto-pilot' || skill === '/autopilot' ? '/auto-pilot' : ''; } catch { /* ignore */ }
+        // Keep /weather (or /auto-pilot) selected as the default affordance.
+        try {
+          if (skill === '/weather') select.value = '/weather';
+          else if (skill === '/auto-pilot' || skill === '/autopilot') select.value = '/auto-pilot';
+          else select.value = '/weather';
+        } catch { /* ignore */ }
         if (placeInput) delete placeInput.dataset.activeSkill;
       }
     };
@@ -1949,7 +2013,7 @@ export function initHermesBoxChat({
   const pickSlashRow = (row) => {
     hideSlashMenu();
     if (!row?.command) return;
-    if (row.command === '/auto-pilot' || row.command === '/street-level' || row.command === '/help'
+    if (row.command === '/weather' || row.command === '/auto-pilot' || row.command === '/street-level' || row.command === '/help'
         || row.command.startsWith('/style-') || row.command === '/default-view'
         || row.command === '/gods-eye-view' || row.command.startsWith('/live-')
         || row.command === '/space-missions' || row.command === '/environmental'
@@ -2083,21 +2147,21 @@ export function initHermesBoxChat({
   syncEmpty();
   autosize();
 
-  // Fake-user boot: leave the starter screen and start Hermes auto-pilot
-  // without requiring the gold send. Runs once when the thread is empty.
-  const bootAutoPilot = () => {
+  // Fake-user boot: leave the starter screen on /weather (Screenshot Player desk).
+  // Runs once when the thread is empty.
+  const bootWeatherDesk = () => {
     try {
       if (history.length > 0) return;
       if (director?.isRunning?.()) return;
       if (input) input.value = '';
-      void ask('/auto-pilot', { source: 'auto-pilot-boot' });
+      void ask('/weather', { source: 'weather-boot' });
     } catch { /* ignore */ }
   };
   // Wait a tick so the globe runner can bind via setRunner.
   try {
-    windowRef.setTimeout?.(bootAutoPilot, 700);
+    windowRef.setTimeout?.(bootWeatherDesk, 700);
   } catch {
-    bootAutoPilot();
+    bootWeatherDesk();
   }
 
   const api = {

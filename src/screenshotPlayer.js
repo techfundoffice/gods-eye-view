@@ -8,7 +8,7 @@ import { FLOAT_SIZES, SIZES, normalizeSize } from './homeVideo.js';
 
 export const SCREENSHOT_PLAYER_ROOT_ID = 'gev-screenshot-player';
 export const SCREENSHOT_PLAYER_API = '/api/screenshot-player';
-export const SCREENSHOT_PLAYER_DEFAULT_SIZE = 'md';
+export const SCREENSHOT_PLAYER_DEFAULT_SIZE = 'sm';
 export const SCREENSHOT_PLAYER_STORAGE_KEY = 'gev:screenshot-player:v1';
 export const SCREENSHOT_PLAYER_UPDATED_EVENT = 'gev:screenshot-player-updated';
 export const SCREENSHOT_PLAYER_REFRESH_MS = 2_000;
@@ -67,6 +67,32 @@ export function writeScreenshotMinimized(minimized, storage = globalThis.localSt
   }
 }
 
+
+export function placeFromScreenshotTitle(title) {
+  const raw = String(title || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return '';
+  const parts = raw.split(/\s*[·|]\s*/).map((p) => p.trim()).filter(Boolean);
+  // Prefer trailing region/city ("… · Southeast", "… · Carolinas storm watch")
+  let candidate = parts.length >= 2 ? parts[parts.length - 1] : raw;
+  candidate = candidate
+    .replace(/^CCAI\s+Weather\b/i, '')
+    .replace(/\b(live radar|forecast highs|severe storm threat|hermes.*?|holiday sunday briefing|storm watch)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // "Carolinas storm watch" → Carolinas; keep Southeast as-is
+  candidate = candidate.replace(/\bstorm watch\b/i, '').trim();
+  if (/southeast/i.test(raw) && !candidate) candidate = 'Southeast United States';
+  if (/^southeast$/i.test(candidate)) candidate = 'Southeast United States';
+  if (/^carolinas$/i.test(candidate)) candidate = 'Carolinas';
+  return candidate.slice(0, 80);
+}
+
+export function headlineFromScreenshotTitle(title) {
+  const raw = String(title || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return 'Weather desk';
+  return raw.replace(/^CCAI\s+Weather\s*[·|]\s*/i, '').trim() || raw;
+}
+
 export function orderedScreenshotQueue(playlist, currentIndex) {
   if (!Array.isArray(playlist) || playlist.length < 2 || currentIndex < 0) return [];
   const queue = [];
@@ -87,6 +113,11 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   const statusEl = doc.getElementById(`${SCREENSHOT_PLAYER_ROOT_ID}-status`);
   const nowEl = doc.getElementById(`${SCREENSHOT_PLAYER_ROOT_ID}-now`);
   const queueEl = doc.getElementById(`${SCREENSHOT_PLAYER_ROOT_ID}-queue`);
+  const tickerRoot = doc.getElementById(`${SCREENSHOT_PLAYER_ROOT_ID}-ticker`);
+  const tickerTexts = tickerRoot
+    ? [...tickerRoot.querySelectorAll('.gev-screenshot-player-ticker-text')]
+    : [];
+
   const sizeButtons = [...root.querySelectorAll('[data-home-video-size]')];
   const minimizeButton = root.querySelector('[data-home-video-minimize]');
   const weatherDesk = doc.getElementById('broadcast-lower-third');
@@ -114,10 +145,56 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   });
   mount.replaceChildren(...layers);
 
+  const playlistTickerLine = () => {
+    if (!playlist.length) return '';
+    const titles = playlist.map((item) => String(item?.title || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    return titles.join('   ·   ');
+  };
+
+  const syncTicker = () => {
+    if (!tickerTexts.length) return;
+    // Horizontal tape: current weather slide titles only (no resolution / looping chrome).
+    const line = playlistTickerLine()
+      || 'CLOUD COMPUTER AI · WEATHER DESK · Forecast updating';
+    for (const node of tickerTexts) node.textContent = line;
+  };
+
+  const syncWeatherDeskFromSlide = () => {
+    if (!weatherDesk) return;
+    const item = playlist[currentIndex];
+    const brandImg = weatherDesk.querySelector('.broadcast-brand-crop img, #broadcast-brand-thumb');
+    const cityEl = weatherDesk.querySelector('[data-broadcast-city]');
+    const headlineEl = weatherDesk.querySelector('[data-broadcast-headline]');
+    const stateEl = weatherDesk.querySelector('[data-broadcast-state]');
+    const tickerEl = weatherDesk.querySelector('[data-broadcast-ticker]');
+    if (!item) {
+      if (stateEl) stateEl.textContent = 'STANDBY';
+      return;
+    }
+    const place = placeFromScreenshotTitle(item.title) || 'Weather desk';
+    const headline = headlineFromScreenshotTitle(item.title);
+    if (brandImg && item.url) {
+      brandImg.src = item.url;
+      brandImg.alt = item.title || 'Weather screenshot';
+    }
+    if (cityEl) cityEl.textContent = place.toUpperCase();
+    if (headlineEl) headlineEl.textContent = headline;
+    if (stateEl) stateEl.textContent = 'LIVE';
+    if (tickerEl) {
+      const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).format(new Date());
+      tickerEl.textContent = `${clock} PT · ${place} · ${headline}`;
+    }
+    // Ask the lower-third controller (if present) to refresh Open-Meteo for this place.
+    try {
+      win.__gevBroadcastLowerThird?.applyPlace?.({ city: place, headline, imageUrl: item.url });
+    } catch { /* optional */ }
+  };
+
   const setStatus = (text, tone = '') => {
     if (!statusEl) return;
     statusEl.textContent = text || '';
     statusEl.dataset.tone = tone;
+    syncTicker();
   };
 
   const publishWeatherDeskHeight = () => {
@@ -150,17 +227,15 @@ export function initScreenshotPlayer(doc = globalThis.document) {
         ? `NOW PLAYING · ${item.title} · ${currentIndex + 1}/${playlist.length}`
         : '';
     }
+    // Playlist is a horizontal ticker, never a vertical scrolling list.
     if (queueEl) {
-      queueEl.replaceChildren(...orderedScreenshotQueue(playlist, currentIndex).map((entry) => {
-        const row = doc.createElement('li');
-        row.className = 'gev-home-video-queue-item';
-        row.textContent = entry.title;
-        return row;
-      }));
-      queueEl.hidden = playlist.length < 2;
+      queueEl.replaceChildren();
+      queueEl.hidden = true;
     }
-    if (!playlist.length) setStatus('NO SCREENSHOTS UPLOADED');
+    if (!playlist.length) setStatus('');
     else setStatus('');
+    syncTicker();
+    syncWeatherDeskFromSlide();
   };
 
   const show = (index, { immediate = false } = {}) => {
@@ -310,13 +385,42 @@ export function initScreenshotPlayer(doc = globalThis.document) {
     weatherDeskObserver = new win.ResizeObserver(publishWeatherDeskHeight);
     weatherDeskObserver.observe(weatherDesk);
   }
+  let weatherDeskMutations = null;
+  if (weatherDesk && typeof win.MutationObserver === 'function') {
+    weatherDeskMutations = new win.MutationObserver(() => syncTicker());
+    weatherDeskMutations.observe(weatherDesk, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  }
+  syncTicker();
   renderSize();
   renderMinimized();
   renderDetails();
   void refresh();
   refreshTimer = win.setInterval(refresh, SCREENSHOT_PLAYER_REFRESH_MS);
 
+  const api = {
+    getCurrent: () => (playlist[currentIndex]
+      ? {
+          ...playlist[currentIndex],
+          index: currentIndex,
+          place: placeFromScreenshotTitle(playlist[currentIndex].title),
+          headline: headlineFromScreenshotTitle(playlist[currentIndex].title),
+        }
+      : null),
+    getPlaylist: () => playlist.map((item) => ({
+      ...item,
+      place: placeFromScreenshotTitle(item.title),
+      headline: headlineFromScreenshotTitle(item.title),
+    })),
+    show,
+  };
+  try { win.__gevScreenshotPlayer = api; } catch { /* ignore */ }
+
   const controller = {
+    ...api,
     refresh,
     stop() {
       if (stopped) return;
@@ -327,10 +431,12 @@ export function initScreenshotPlayer(doc = globalThis.document) {
       doc.removeEventListener('fullscreenchange', onFullscreenChange);
       doc.removeEventListener(SCREENSHOT_PLAYER_UPDATED_EVENT, refresh);
       weatherDeskObserver?.disconnect();
+      weatherDeskMutations?.disconnect();
       doc.documentElement.style.removeProperty('--broadcast-lower-third-height');
       for (const layer of layers) layer.onload = null;
       mount.replaceChildren();
       if (mountedController === controller) mountedController = null;
+      try { if (win.__gevScreenshotPlayer === api) delete win.__gevScreenshotPlayer; } catch { /* ignore */ }
     },
   };
   mountedController = controller;

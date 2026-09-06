@@ -168,10 +168,13 @@ const Y_TOOLS = ['get_current_view_state', 'get_entity_context', 'analyst_query'
 const Z_TOOLS = ['fly_to_location', 'select_nearest_aircraft', 'adjust_camera_zoom', 'zoom_to_globe', 'move_camera', 'frame_overhead', 'fly_route', 'stop_tracking'];
 
 /** Exact GEV ACTIONS reply for `/help`. The space before the first comma is intentional. */
-export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /auto-pilot, /street-level, /fly <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
+export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /weather, /auto-pilot, /street-level, /fly <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
 
 /** Hermes start line for `/auto-pilot` (director loop, not orbit-only). */
 export const AUTO_PILOT_ON_REPLY = 'Auto-pilot on. Drop a city — or I will pick the next one.';
+
+/** Hermes line for `/weather`. */
+export const WEATHER_DESK_REPLY = 'Weather desk · following Screenshot Player.';
 
 /** Hermes stop line for `/auto-pilot off`. */
 export const AUTO_PILOT_OFF_REPLY = 'Auto-pilot off';
@@ -189,6 +192,7 @@ export const PUBLIC_VIEW_PRESETS = deepFreeze({
 
 export const PUBLIC_COMMAND_REGISTRY = deepFreeze({
   '/help': { command: '/help', mode: 'help', description: 'List view commands', requiresText: false, enabled: true, tools: [] },
+  '/weather': { command: '/weather', mode: 'weather', description: 'Fly to the Screenshot Player weather desk (radar on)', requiresText: false, enabled: true, tools: ['fly_to_location', 'toggle_layer'] },
   '/auto-pilot': { command: '/auto-pilot', mode: 'auto-pilot', description: 'Hermes flies the Earth (director loop)', requiresText: false, enabled: true, tools: [] },
   '/autopilot': { command: '/autopilot', mode: 'auto-pilot', description: 'Alias for /auto-pilot', requiresText: false, enabled: true, tools: [] },
   '/street-level': { command: '/street-level', mode: 'street-level', description: 'Close fly + Street View thumb', requiresText: false, enabled: true, tools: ['fly_to_location'] },
@@ -351,6 +355,18 @@ export function resolvePublicSlashTool(value) {
       tool: null,
       autoPilot: stop ? 'stop' : 'start',
       reply: stop ? AUTO_PILOT_OFF_REPLY : AUTO_PILOT_ON_REPLY,
+    };
+  }
+  if (command === '/weather') {
+    const query = request.replace(/[.?!]+$/, '').trim();
+    return {
+      ok: true,
+      command,
+      mode: 'weather',
+      tool: null,
+      weather: true,
+      request: query,
+      reply: query ? `Weather desk · ${query}` : 'Weather desk · following Screenshot Player',
     };
   }
   if (command === '/street-level') {
