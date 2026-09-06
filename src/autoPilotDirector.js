@@ -133,12 +133,12 @@ const ENGAGE_QUESTIONS = Object.freeze([
 
 /** Live-show beat (~4–5 min including camera travel). Tests inject shorter values. */
 export const AUTO_PILOT_TIMINGS = Object.freeze({
-  hookHoldMs: 50_000,
-  cityHoldMs: 20_000,
-  streetHoldMs: 55_000,
-  garnishHoldMs: 60_000,
-  engageMs: 25_000,
-  orbitFillerMs: 30_000,
+  hookHoldMs: 28_000,
+  cityHoldMs: 14_000,
+  streetHoldMs: 32_000,
+  garnishHoldMs: 36_000,
+  engageMs: 18_000,
+  orbitFillerMs: 16_000,
 });
 
 const START_NL = /\b(?:run\s+on|start|enable|begin|go\s+on)\s+auto[-\s]?pilot\b/i;
@@ -268,12 +268,31 @@ export function createAutoPilotDirector(options = {}) {
     try { say?.(line); } catch { /* ignore */ }
   };
 
+  const withTimeout = (promise, ms, label) => {
+    const wait = Math.max(1000, Number(ms) || 20000);
+    let timer = null;
+    const tag = label || 'tool';
+    return Promise.race([
+      Promise.resolve(promise).finally(() => { if (timer != null) globalThis.clearTimeout?.(timer); }),
+      new Promise((resolve) => {
+        timer = globalThis.setTimeout?.(() => {
+          resolve({ ok: false, error: tag + ' timed out after ' + wait + 'ms', timedOut: true });
+        }, wait);
+      }),
+    ]);
+  };
+
   const runTool = async (name, args) => {
     if (typeof runner !== 'function') {
       return { ok: false, error: 'No globe runner' };
     }
     try {
-      return await runner(name, args);
+      const call = runner(name, args);
+      // fly_to_location waitForArrival can hang forever if Cesium never settles.
+      if (name === 'fly_to_location') {
+        return await withTimeout(call, 22000, name);
+      }
+      return await call;
     } catch (error) {
       return { ok: false, error: error?.message || `${name} failed` };
     }
@@ -355,8 +374,8 @@ export function createAutoPilotDirector(options = {}) {
       return;
     }
     const hookArgs = (Number.isFinite(Number(hook.latitude)) && Number.isFinite(Number(hook.longitude)))
-      ? { latitude: Number(hook.latitude), longitude: Number(hook.longitude), viewMode: 'close', waitForArrival: true }
-      : { query: hook.query, viewMode: 'close', waitForArrival: true };
+      ? { latitude: Number(hook.latitude), longitude: Number(hook.longitude), viewMode: 'close', waitForArrival: false }
+      : { query: hook.query, viewMode: 'close', waitForArrival: false };
     let fly = await runTool('fly_to_location', hookArgs);
     if (fly?.ok === false && hookArgs.query && !(Number.isFinite(Number(hook.latitude)) && Number.isFinite(Number(hook.longitude)))) {
       fly = fly; // keep
@@ -390,12 +409,12 @@ export function createAutoPilotDirector(options = {}) {
           latitude: Number(plan.city.latitude),
           longitude: Number(plan.city.longitude),
           viewMode: 'overview',
-          waitForArrival: true,
+          waitForArrival: false,
         })
       : await runTool('fly_to_location', {
           query: plan.city.query,
           viewMode: 'overview',
-          waitForArrival: true,
+          waitForArrival: false,
         });
     if (!alive(gen)) return;
     if (overview?.ok === false && hasCoords) {
@@ -412,7 +431,7 @@ export function createAutoPilotDirector(options = {}) {
       overview = await runTool('fly_to_location', {
         query: plan.city.query,
         viewMode: 'overview',
-        waitForArrival: true,
+        waitForArrival: false,
       });
     }
     if (!alive(gen)) return;
@@ -426,7 +445,7 @@ export function createAutoPilotDirector(options = {}) {
     let street = await runTool('fly_to_location', {
       query: plan.city.streetQuery || plan.city.query,
       viewMode: 'close',
-      waitForArrival: true,
+      waitForArrival: false,
     });
     if (street?.ok === false && hasCoords) {
       street = await runTool('fly_to_location', {
