@@ -442,11 +442,26 @@ export function createAutoPilotDirector(options = {}) {
     await pause(gen, timings.cityHoldMs);
     if (!alive(gen)) return;
 
-    let street = await runTool('fly_to_location', {
-      query: plan.city.streetQuery || plan.city.query,
-      viewMode: 'close',
-      waitForArrival: false,
-    });
+    // Prefer seed lat/lon for street pass too — query geocode often locks wrong/fails.
+    let street = hasCoords
+      ? await runTool('fly_to_location', {
+          latitude: Number(plan.city.latitude),
+          longitude: Number(plan.city.longitude),
+          viewMode: 'close',
+          waitForArrival: false,
+        })
+      : await runTool('fly_to_location', {
+          query: plan.city.streetQuery || plan.city.query,
+          viewMode: 'close',
+          waitForArrival: false,
+        });
+    if (street?.ok === false && (plan.city.streetQuery || plan.city.query)) {
+      street = await runTool('fly_to_location', {
+        query: plan.city.streetQuery || plan.city.query,
+        viewMode: 'close',
+        waitForArrival: false,
+      });
+    }
     if (street?.ok === false && hasCoords) {
       street = await runTool('fly_to_location', {
         latitude: Number(plan.city.latitude),
