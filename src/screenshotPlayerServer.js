@@ -179,6 +179,12 @@ function bearerToken(req) {
   return /^Bearer\s+(.+)$/i.exec(String(req.headers?.authorization || '').trim())?.[1]?.trim() || '';
 }
 
+function applyCors(res) {
+  res.setHeader('access-control-allow-origin', '*');
+  res.setHeader('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('access-control-allow-headers', 'Authorization, Content-Type');
+}
+
 function tokenMatches(actual, expected) {
   const left = Buffer.from(String(actual || ''));
   const right = Buffer.from(String(expected || ''));
@@ -232,9 +238,15 @@ export function createScreenshotPlayerServer({
     };
   }
 
-  function canMutate(req) {
+  function canMutate(req, queryToken = '') {
     const configuredToken = String(readToken() || '').trim();
-    if (configuredToken && tokenMatches(bearerToken(req), configuredToken)) return true;
+    if (
+      configuredToken
+      && (
+        tokenMatches(bearerToken(req), configuredToken)
+        || tokenMatches(queryToken, configuredToken)
+      )
+    ) return true;
     return String(req.headers?.['x-gev-admin'] || '') === '1' && Boolean(authorizeAdmin(req));
   }
 
@@ -314,6 +326,11 @@ export function createScreenshotPlayerServer({
       return serveImage(url.pathname, req, res, next);
     }
     if (!url.pathname.startsWith(SCREENSHOT_PLAYER_PREFIX)) return next();
+    applyCors(res);
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      return res.end();
+    }
     const rest = url.pathname.slice(SCREENSHOT_PLAYER_PREFIX.length).replace(/\/+$/, '');
 
     try {
@@ -323,7 +340,8 @@ export function createScreenshotPlayerServer({
       const isSettings = rest === '' && req.method === 'PATCH';
       const id = rest.startsWith('/') ? decodeURIComponent(rest.slice(1)) : '';
       const isDelete = req.method === 'DELETE' && UUID_PATTERN.test(id);
-      if ((isUpload || isSettings || isDelete) && !canMutate(req)) return rejectAuth(res);
+      const queryToken = (isUpload || isDelete) ? url.searchParams.get('token') || '' : '';
+      if ((isUpload || isSettings || isDelete) && !canMutate(req, queryToken)) return rejectAuth(res);
 
       if (isUpload) {
         const item = await upload(req);
@@ -347,7 +365,7 @@ export function createScreenshotPlayerServer({
         if (!UUID_PATTERN.test(id)) {
           return sendJson(res, 404, { error: { kind: 'not-found', message: 'Screenshot not found' } });
         }
-        if (!canMutate(req)) return rejectAuth(res);
+        if (!canMutate(req, url.searchParams.get('token') || '')) return rejectAuth(res);
         const state = readState();
         const found = state.playlist.find((item) => item.id === id);
         if (!found) {

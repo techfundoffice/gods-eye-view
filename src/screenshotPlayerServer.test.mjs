@@ -102,6 +102,9 @@ test('public GET is empty by default and timing survives restart', async () => {
   assert.equal(empty.status, 200);
   assert.deepEqual(empty.body.playlist, []);
   assert.equal(empty.body.secondsPerImage, 8);
+  assert.equal(empty.headers['access-control-allow-origin'], '*');
+  assert.equal(empty.headers['access-control-allow-methods'], 'GET, POST, DELETE, OPTIONS');
+  assert.equal(empty.headers['access-control-allow-headers'], 'Authorization, Content-Type');
 
   const saved = await invoke(server.middleware, {
     method: 'PATCH',
@@ -113,6 +116,23 @@ test('public GET is empty by default and timing survives restart', async () => {
 
   const restarted = createScreenshotPlayerServer({ directory, stateFile });
   assert.equal(restarted.state().secondsPerImage, 12);
+});
+
+test('OPTIONS preflight returns CORS headers without authentication', async () => {
+  const { server } = fixture({ authorizeAdmin: () => null });
+  const response = await invoke(server.middleware, {
+    method: 'OPTIONS',
+    url: '/api/screenshot-player/upload',
+    headers: {
+      origin: 'https://www.youtube.com',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization, content-type',
+    },
+  });
+  assert.equal(response.status, 204);
+  assert.equal(response.headers['access-control-allow-origin'], '*');
+  assert.equal(response.headers['access-control-allow-methods'], 'GET, POST, DELETE, OPTIONS');
+  assert.equal(response.headers['access-control-allow-headers'], 'Authorization, Content-Type');
 });
 
 test('one multipart upload appends, persists, and is publicly readable', async () => {
@@ -197,6 +217,41 @@ test('bearer authentication reads the configured token for each request', async 
     body: upload.body,
   });
   assert.equal(after.status, 201);
+});
+
+test('query token authorizes upload and delete while playlist URLs remain public', async () => {
+  const { directory, server } = fixture({ authorizeAdmin: () => null });
+  const upload = multipart({ title: 'External frame' });
+  const created = await invoke(server.middleware, {
+    method: 'POST',
+    url: '/api/screenshot-player/upload?token=test-token',
+    headers: { 'content-type': upload.type },
+    body: upload.body,
+  });
+  assert.equal(created.status, 201);
+  assert.deepEqual(
+    {
+      id: created.body.item.id,
+      title: created.body.item.title,
+      url: created.body.item.url,
+    },
+    {
+      id: ID,
+      title: 'External frame',
+      url: `/screenshot-player/${ID}.png`,
+    },
+  );
+
+  const publicRead = await invoke(server.middleware);
+  assert.match(publicRead.body.playlist[0].url, /^\/screenshot-player\//);
+
+  const removed = await invoke(server.middleware, {
+    method: 'DELETE',
+    url: `/api/screenshot-player/${ID}?token=test-token`,
+  });
+  assert.equal(removed.status, 200);
+  assert.deepEqual(removed.body.playlist, []);
+  assert.equal(fs.existsSync(path.join(directory, `${ID}.png`)), false);
 });
 
 test('invalid media and files over 10 MB are refused', async () => {

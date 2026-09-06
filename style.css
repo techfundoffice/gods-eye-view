@@ -23264,3 +23264,110 @@ details.hermes-box-diagnostics {
   font-size: 12px !important;
 }
 /* === /GEV_TOPCHAT_PIXEL_V2 === */
+
+/* === GEV_ADMIN_CREDITS_IN_LEFT_NAV_V1 ===
+   Cesium ion + Data attribution + ADMIN live at the bottom of the left
+   scroll rail. Kill the fixed bottom / full-width globe overlay strip. */
+#left-panel-stack > #gev-admin-credits,
+#gev-admin-credits {
+  position: relative !important;
+  inset: auto !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  left: auto !important;
+  transform: none !important;
+  z-index: 2 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 0.2rem !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0.55rem 0 0.25rem !important;
+  padding: 0.2rem 0.15rem 0.35rem !important;
+  box-sizing: border-box !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  pointer-events: auto !important;
+  order: 9999 !important;
+  flex: 0 0 auto !important;
+}
+
+#left-panel-stack > #gev-admin-credits > #cesium-credits,
+#gev-admin-credits > #cesium-credits {
+  position: relative !important;
+  inset: auto !important;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: auto !important;
+  width: auto !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: none !important;
+  z-index: 1 !important;
+  pointer-events: auto !important;
+  white-space: nowrap !important;
+}
+
+#left-panel-stack > #gev-admin-credits > #admin-launch,
+#left-panel-stack > #gev-admin-credits > .admin-launch,
+#gev-admin-credits > #admin-launch,
+#gev-admin-credits > .admin-launch {
+  position: relative !important;
+  inset: auto !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: auto !important;
+  margin: 0 !important;
+  z-index: 2 !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+}
+
+/* Do not keep a second fixed credits host outside the left rail. */
+body > #gev-admin-credits,
+body > #cesium-credits,
+#cesiumContainer > #gev-admin-credits,
+#cesiumContainer ~ #gev-admin-credits {
+  /* left-nav host wins via #left-panel-stack > #gev-admin-credits */
+}
+/* === /GEV_ADMIN_CREDITS_IN_LEFT_NAV_V1 === */
+
+/* === GEV_SCREENSHOT_WEATHER_DESK_LOWER_V1 ===
+   Drop Screenshot Player + Weather Desk to the bottom edge (no south-band lift). */
+#broadcast-lower-third {
+  bottom: max(0.2rem, env(safe-area-inset-bottom, 0px)) !important;
+}
+
+#gev-screenshot-player-anchor {
+  bottom: calc(
+    max(0.2rem, env(safe-area-inset-bottom, 0px))
+    + var(--broadcast-lower-third-height, 5rem)
+    + 4px
+  ) !important;
+}
+
+@media (max-width: 720px) {
+  #broadcast-lower-third {
+    bottom: max(0.2rem, env(safe-area-inset-bottom, 0px)) !important;
+  }
+  #gev-screenshot-player-anchor {
+    bottom: calc(
+      max(0.2rem, env(safe-area-inset-bottom, 0px))
+      + var(--broadcast-lower-third-height, 5rem)
+      + 4px
+    ) !important;
+  }
+}
+/* === /GEV_SCREENSHOT_WEATHER_DESK_LOWER_V1 === */

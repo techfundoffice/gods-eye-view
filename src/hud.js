@@ -249,18 +249,23 @@ export class IntelHUD {
     const credits = document.getElementById("cesium-credits");
     const launch = document.getElementById("admin-launch");
     if (!credits || !launch) return;
+    const leftNav = document.getElementById("left-panel-stack");
     let wrap = document.getElementById("gev-admin-credits");
     if (!wrap) {
       wrap = document.createElement("div");
       wrap.id = "gev-admin-credits";
-      credits.parentElement.insertBefore(wrap, credits);
-      wrap.appendChild(credits);
+    }
+    if (credits.parentElement !== wrap) wrap.appendChild(credits);
+    if (launch.parentElement !== wrap || launch.previousElementSibling !== credits) {
       wrap.appendChild(launch);
-    } else {
-      if (credits.parentElement !== wrap) wrap.appendChild(credits);
-      if (launch.parentElement !== wrap || launch.previousElementSibling !== credits) {
-        wrap.appendChild(launch);
+    }
+    // Sit at the very bottom of the left scroll rail — not a fixed globe overlay.
+    if (leftNav) {
+      if (wrap.parentElement !== leftNav || leftNav.lastElementChild !== wrap) {
+        leftNav.appendChild(wrap);
       }
+    } else if (!wrap.parentElement && credits.parentElement) {
+      credits.parentElement.insertBefore(wrap, credits);
     }
   }
 
