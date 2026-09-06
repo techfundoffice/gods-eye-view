@@ -643,13 +643,17 @@ test('Youtube Chat rail uses one compact full-width scrolling column', () => {
   const finalRailRules = css.slice(css.lastIndexOf('/* === GEV_EAST_RAIL_SINGLE_COLUMN_V1 ==='));
 
   assert.match(finalRailRules, /--youtube-chat-rail-width:\s*min\(18rem,\s*calc\(100vw - 1rem\)\)\s*!important/);
-  assert.match(finalRailRules, /#admin-stamp-stack \{[\s\S]*?left:\s*auto\s*!important;[\s\S]*?right:\s*0\s*!important;[\s\S]*?width:\s*var\(--youtube-chat-rail-width\)\s*!important;[\s\S]*?max-width:\s*var\(--youtube-chat-rail-width\)\s*!important;/);
-  assert.match(finalRailRules, /\.youtube-comments-panel-inner \{[\s\S]*?overflow-x:\s*hidden !important;[\s\S]*?overflow-y:\s*auto !important;/);
-  assert.match(finalRailRules, /\.youtube-chat-cards \{[\s\S]*?flex-direction:\s*column !important;[\s\S]*?gap:\s*8px !important;[\s\S]*?overflow:\s*visible !important;/);
+  assert.match(finalRailRules, /#admin-stamp-stack,\s*#youtube-comments-panel \{[\s\S]*?left:\s*auto\s*!important;[\s\S]*?right:\s*0\s*!important;[\s\S]*?width:\s*var\(--youtube-chat-rail-width\)\s*!important;/);
+  assert.match(finalRailRules, /#youtube-comments-panel \{[\s\S]*?position:\s*fixed !important;[\s\S]*?top:\s*6\.75rem !important;[\s\S]*?bottom:\s*0\.5rem !important;/);
+  assert.match(finalRailRules, /#youtube-comments-panel \.youtube-comments-panel-inner \{[\s\S]*?height:\s*100% !important;[\s\S]*?overflow-y:\s*hidden !important;/);
+  assert.match(finalRailRules, /#youtube-comments-panel \.youtube-chat-cards \{[\s\S]*?flex-direction:\s*column !important;[\s\S]*?height:\s*100% !important;[\s\S]*?gap:\s*8px !important;[\s\S]*?overflow:\s*hidden !important;/);
   assert.match(finalRailRules, /#hermes-agent-card,[\s\S]*?\.youtube-progress-card,[\s\S]*?\.youtube-all-comments-card \{[\s\S]*?width:\s*100% !important;[\s\S]*?padding:\s*8px !important;[\s\S]*?gap:\s*8px !important;/);
-  assert.match(finalRailRules, /#hermes-agent-card \{[\s\S]*?height:\s*auto !important;[\s\S]*?overflow:\s*visible !important;/);
-  assert.match(finalRailRules, /\.youtube-progress-card \{[\s\S]*?flex-direction:\s*column !important;[\s\S]*?height:\s*12rem !important;[\s\S]*?overflow:\s*hidden !important;/);
+  assert.match(finalRailRules, /#hermes-agent-card \{[\s\S]*?max-height:\s*12rem !important;[\s\S]*?overflow-y:\s*auto !important;/);
+  assert.match(finalRailRules, /\.youtube-progress-card \{[\s\S]*?flex-direction:\s*column !important;[\s\S]*?height:\s*8rem !important;[\s\S]*?overflow:\s*hidden !important;/);
   assert.match(finalRailRules, /\.youtube-progress-card > #youtube-progress-list \{[\s\S]*?flex:\s*1 1 auto !important;[\s\S]*?min-height:\s*4rem !important;[\s\S]*?overflow-y:\s*auto !important;/);
+  assert.match(finalRailRules, /\.youtube-all-comments-card \{[\s\S]*?flex:\s*1 1 16rem !important;[\s\S]*?min-height:\s*16rem !important;[\s\S]*?overflow:\s*hidden !important;/);
+  assert.match(finalRailRules, /\.youtube-all-comments-card > #youtube-comments-list \{[\s\S]*?flex:\s*1 1 auto !important;[\s\S]*?max-height:\s*none !important;[\s\S]*?overflow-y:\s*auto !important;/);
+  assert.match(finalRailRules, /#youtube-comments-list > li\.youtube-comment-thread \{[\s\S]*?flex:\s*0 0 auto !important;[\s\S]*?height:\s*auto !important;[\s\S]*?min-height:\s*32px !important;[\s\S]*?line-height:\s*20px !important;/);
   assert.match(css, /\.youtube-chat-card > \.youtube-comments-list \{[\s\S]*?min-height:\s*0 !important;[\s\S]*?overflow-y:\s*auto !important;/);
 });
 

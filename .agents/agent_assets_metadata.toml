@@ -14,3 +14,17 @@ mtime_ms = 1788730288752
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:a817ba63-1ea5-4a13-9272-1bd6626c553c/d06e3a5a-45d1-433e-8e2c-cccfe0ce085f/d3e4d7f9-f628-4b19-9d18-5ad77a5155eb"
 storage_version_token = "1788730294903004"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "yHZ3-q191J3qv7ACXSvPT"
+uri = "file://screenshots/right-nav-current-final.jpg"
+type = "image"
+title = "Current right navigation"
+description = "Fresh screenshot of the running app at 1280×720 showing the 288px right rail, Live Comments, and readable Top Chat messages."
+logical_id = "af47d4ad-8d67-4090-963a-0327b7b6d96c"
+content_hash = "sha256:35179c0ac21ea02bc71306538202c8836fe244908932062d0bcbbad1b23e93ca"
+size = 107062
+mtime_ms = 1788737131619
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:a817ba63-1ea5-4a13-9272-1bd6626c553c/af47d4ad-8d67-4090-963a-0327b7b6d96c/44d99be8-93f1-4af8-82ea-103505049362"
+storage_version_token = "1788737138037666"
+content_type = "image/jpeg"
