@@ -129,18 +129,7 @@ export function createFilePublicCommandLedger({
   };
   const ready = (async () => {
     try {
-      const raw = await fs.readFile(filePath, 'utf8');
-      let payload;
-      try {
-        payload = JSON.parse(raw);
-      } catch (error) {
-        // Recover an atomically committed one-line snapshot when a stale
-        // writer appended a damaged fragment after its terminating newline.
-        // Never guess inside the JSON document itself.
-        const firstLineEnd = raw.indexOf('\n');
-        if (firstLineEnd <= 0) throw error;
-        payload = JSON.parse(raw.slice(0, firstLineEnd));
-      }
+      const payload = JSON.parse(await fs.readFile(filePath, 'utf8'));
       for (const record of Array.isArray(payload?.records) ? payload.records : []) {
         await memory.insert(record);
       }
