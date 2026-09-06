@@ -23,6 +23,7 @@ import { registerDataCredits } from './data/dataCredits.js';
 import { SceneDirector } from './scenes/director.js';
 import { initGevVoiceCommands } from './voice/gevRealtime.js';
 import { initNextchat } from './voice/nextchat.js';
+import { attachHermesBoxChat, postOwnerChatBubble } from './hermesBoxChat.js';
 import { initYoutubeHomepageInteraction } from './youtubeHomepageInteraction.js';
 import { initGevExtensionBridge } from './extensionBridge.js';
 import { PUBLIC_COMMAND_REGISTRY } from './youtubePublicCommandPolicy.js';
@@ -191,6 +192,12 @@ const adminConsole = initAdminConsole();
 // Chat chrome is in index.html; wiring mounts outside the WebGL gate so a
 // headless / no-GPU load still has the composer. Voice attaches after globe init.
 const nextchat = initNextchat({ commandRegistry: PUBLIC_COMMAND_REGISTRY });
+let ownerChatStorage = null;
+try { ownerChatStorage = globalThis.localStorage; } catch { ownerChatStorage = null; }
+attachHermesBoxChat(nextchat?.store, {
+  post: postOwnerChatBubble,
+  storage: ownerChatStorage,
+});
 const youtubeHomepageInteraction = initYoutubeHomepageInteraction({
   nextchat,
   getViewContext: async () => {

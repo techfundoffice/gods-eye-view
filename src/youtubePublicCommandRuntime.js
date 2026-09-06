@@ -1,9 +1,41 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { createFilePublicCommandLedger } from './youtubePublicCommandLedger.js';
 import { createYoutubePublicCommandCoordinator } from './youtubePublicCommandCoordinator.js';
 import { createPublicResponsesInterpreter } from './youtubePublicResponsesInterpreter.js';
 import { PUBLIC_COMMAND_LIMITS, validatePublicToolCall } from './youtubePublicCommandPolicy.js';
-import { createYoutubeLiveChatPoster } from './hermesYoutubeReply.js';
+import {
+  OWNER_LIVECHAT_TAG,
+  createOwnerLiveChatQueue,
+  isOwnerChatPostEnabled,
+} from './ownerLiveChatQueue.js';
+
+export const OWNER_CHAT_SENT_FILE = '.gev-cache/owner-livechat-sent.json';
+
+function createPersistedSent(filePath) {
+  const resolved = path.isAbsolute(filePath) ? filePath : path.join(process.cwd(), filePath);
+  let ids = new Set();
+  try {
+    const parsed = JSON.parse(readFileSync(resolved, 'utf8'));
+    if (Array.isArray(parsed)) ids = new Set(parsed.map(String));
+  } catch {
+    ids = new Set();
+  }
+  return {
+    has: (id) => ids.has(id),
+    add(id) {
+      if (!id || ids.has(id)) return;
+      ids.add(String(id));
+      try {
+        mkdirSync(path.dirname(resolved), { recursive: true });
+        writeFileSync(resolved, `${JSON.stringify([...ids].slice(-800))}\n`);
+      } catch {
+        /* fail-open */
+      }
+    },
+  };
+}
 
 export const PUBLIC_EXECUTOR_HEADER = 'x-gev-capture-executor';
 export const PUBLIC_EXECUTOR_ROUTE = '/api/youtube/homepage-chat/executor';
@@ -88,10 +120,19 @@ export function createYoutubePublicCommandRuntime({
   interpret = createPublicResponsesInterpreter(),
   now = Date.now,
   youtubePoster = null,
+  ownerChatQueue = null,
+  persistOwnerChatSent = '',
 } = {}) {
   const coordinator = createYoutubePublicCommandCoordinator({ ledger, interpret, now });
   let executor = null;
   let poster = youtubePoster;
+  const ownerChat = ownerChatQueue || createOwnerLiveChatQueue({
+    poster,
+    now,
+    sent: persistOwnerChatSent ? createPersistedSent(persistOwnerChatSent) : null,
+    isEnabled: () => isOwnerChatPostEnabled(),
+  });
+  if (poster) ownerChat.setPoster(poster);
 
   async function rotateExecutor() {
     if (executor) await ledger.cancelNonterminal('Capture executor restarted');
@@ -372,6 +413,52 @@ export function createYoutubePublicCommandRuntime({
     };
   }
 
+  function setYoutubePoster(next) {
+    poster = next;
+    ownerChat.setPoster(next);
+  }
+
+  function enqueueOwnerChat(item = {}, binding = {}) {
+    if (binding && typeof binding === 'object') ownerChat.setBinding(binding);
+    return ownerChat.enqueue({
+      id: item.id || item.commandId,
+      text: item.text || item.answer,
+      videoId: item.videoId || binding.videoId,
+      liveChatId: item.liveChatId || binding.liveChatId,
+      expectedVideoId: binding.videoId || item.videoId,
+      source: item.source || 'hermes-box',
+    });
+  }
+
+  async function deliverReplies(binding = {}) {
+    ownerChat.setBinding(binding);
+    if (!isOwnerChatPostEnabled()) return { ok: true, status: 'off', enqueued: 0, tag: OWNER_LIVECHAT_TAG };
+    const rows = await ledger.list();
+    let enqueued = 0;
+    for (const record of rows) {
+      if (record.state !== 'succeeded') continue;
+      const text = bounded(record.answer, 1000);
+      if (!text) continue;
+      if (binding.videoId && record.videoId && record.videoId !== binding.videoId) continue;
+      const result = ownerChat.enqueue({
+        id: `cmd:${record.id}`,
+        text,
+        videoId: record.videoId || binding.videoId,
+        liveChatId: binding.liveChatId,
+        expectedVideoId: binding.videoId,
+        source: 'public-command',
+      });
+      enqueued += Number(result?.enqueued) || 0;
+    }
+    ownerChat.kick();
+    return {
+      ok: true,
+      enqueued,
+      status: ownerChat.getStatus(),
+      tag: OWNER_LIVECHAT_TAG,
+    };
+  }
+
   return {
     rotateExecutor,
     currentExecutor,
@@ -384,5 +471,13 @@ export function createYoutubePublicCommandRuntime({
     middleware,
     cancelAfterRestart: coordinator.cancelAfterRestart,
     isTerminalState: (state) => terminal.has(String(state || '')),
+    setYoutubePoster,
+    deliverReplies,
+    enqueueOwnerChat,
+    postOwnerChat: enqueueOwnerChat,
+    getOwnerChatStatus: () => ownerChat.getStatusSnapshot(),
+    ownerChatWasPosted: (idOrText) => ownerChat.wasPosted(idOrText),
+    rememberOwnerChat: (id, text, youtubeId) => ownerChat.rememberSent(id, text, youtubeId),
+    setOwnerChatPostedHandler: (handler) => ownerChat.setOnPosted(handler),
   };
 }

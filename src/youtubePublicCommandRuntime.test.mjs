@@ -6,6 +6,7 @@ import {
   createYoutubePublicCommandRuntime,
   PUBLIC_EXECUTOR_HEADER,
 } from './youtubePublicCommandRuntime.js';
+import { createOwnerLiveChatQueue } from './ownerLiveChatQueue.js';
 
 function executorRequest({ method = 'GET', url = '/executor/lease', credential, remoteAddress = '127.0.0.1', host = '127.0.0.1:5000', headers = {}, body = null } = {}) {
   const req = new EventEmitter();
@@ -280,4 +281,44 @@ test('same YouTube message id is deduplicated across replacement broadcasts', as
   );
   assert.equal(calls, 1);
   assert.equal((await ledger.list()).length, 1);
+});
+
+test('deliverReplies shares the owner-chat queue and is idempotent', async () => {
+  const ledger = createInMemoryPublicCommandLedger();
+  const calls = [];
+  const queue = createOwnerLiveChatQueue({
+    gapMs: 8_000,
+    poster: {
+      async post(job) {
+        calls.push(job);
+        return { ok: true, status: 'sent', messageId: `yt-${calls.length}` };
+      },
+    },
+  });
+  const runtime = createYoutubePublicCommandRuntime({
+    ledger,
+    ownerChatQueue: queue,
+    interpret: async () => ({ ok: true, kind: 'complete', text: 'Hawaii is now in view.' }),
+  });
+  await runtime.rotateExecutor();
+  const binding = { commandsEnabled: true, videoId: 'video', generation: 1, liveChatId: 'CHAT' };
+  await ledger.insert({
+    id: 'cmd-answer',
+    videoId: 'video',
+    commentId: 'comment-hawaii',
+    generation: 1,
+    state: 'succeeded',
+    answer: 'Hawaii is now in view.',
+  });
+  const first = await runtime.deliverReplies(binding);
+  assert.equal(first.enqueued, 1);
+  await queue.flushForTest();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].commandId, 'cmd:cmd-answer');
+  assert.equal(calls[0].text, 'Hawaii is now in view.');
+  const again = await runtime.deliverReplies(binding);
+  assert.equal(again.enqueued, 0);
+  await queue.flushForTest();
+  assert.equal(calls.length, 1);
+  assert.equal(runtime.getOwnerChatStatus().status, 'posted');
 });

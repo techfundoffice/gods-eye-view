@@ -1,6 +1,25 @@
 # Cloud Computer AI.com Current State
 
-Updated: September 3, 2026
+Updated: September 6, 2026
+
+> **2026-09-06 — Cloudy assistant bubbles post to YouTube Live Chat as the
+> channel (`GEV_OWNER_LIVECHAT_V1`).** Every finalized assistant text bubble
+> in the in-app Hermes / Cloudy box is inserted on the active
+> `@cloudcomputerai` live via owner OAuth `liveChatMessages.insert`. This is
+> not traveler-beats-only and has no show-quality filter. Empty starters and
+> a lone “Interpreting…” chrome line are skipped. Viewer “You” messages and
+> ingested live-chat echoes are never re-posted as the channel. Long bubbles
+> chunk to ≤200 chars with ordered `(1/3)` suffixes. A rate-limited queue
+> (`src/ownerLiveChatQueue.js`, ~8–12s between inserts) holds backlog
+> instead of dropping unless the stream ends or there is no `liveChatId`.
+> Flag `GEV_OWNER_CHAT_POST` defaults **on**; `0` / `false` / `off` (env or
+> `localStorage`) kills inserts immediately. Public-command
+> `deliverReplies` shares the same queue/poster. Successful inserts
+> optimistically appear in Top Chat / homepage comments and dedupe when
+> InnerTube ingest returns the same line. Status:
+> `off | ready | posting | posted | quota | no-live | error`
+> (`#gev-owner-chat-status` and `/feed` `ownerChat`). Cloudy UI never
+> blocks on a missing live chat.
 
 > **2026-09-03 — YouTube Hermes skill lists every view-safe GEV tool.**
 > `skills/gods-eye-view/SKILL.md` (`1.1.0`) is the comment-operator brief for

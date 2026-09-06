@@ -3,6 +3,19 @@
 This changelog records public product changes. For the authoritative description
 of current runtime behavior, see [`docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md).
 
+## [Unreleased] — 2026-09-06
+
+### Added
+
+- Finalized Cloudy / Hermes assistant bubbles (including auto-pilot narration
+  that lands in that thread) are typed into the active YouTube Live Chat as
+  the channel owner `@cloudcomputerai` via `liveChatMessages.insert`. Long
+  lines chunk to 200 characters with `(1/3)` suffixes; inserts are queued
+  ~10s apart. Flag `GEV_OWNER_CHAT_POST` (env or `localStorage`) defaults
+  on; `0` / `false` / `off` is an instant kill. Status chip:
+  `off | ready | posting | posted | quota | no-live | error`. Tag
+  `GEV_OWNER_LIVECHAT_V1`.
+
 ## [Unreleased] — 2026-09-03
 
 ### Changed
