@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import {
   chunkOwnerLiveChatText,
   createOwnerLiveChatQueue,
@@ -42,4 +45,26 @@ test('owner live chat remains no-live without a verified Data API binding', () =
   assert.equal(result.status, 'no-live');
   assert.equal(queue.snapshot().status, 'no-live');
   queue.stop();
+});
+
+test('owner live chat persists pending rows and never retries an ambiguous delivery', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-queue-'));
+  t.after(() => rm(dir, { recursive: true }));
+  const filePath = path.join(dir, 'queue.json');
+  const binding = () => ({ commandsEnabled: true, videoId: 'VIDEO', liveChatId: 'CHAT' });
+  const first = createOwnerLiveChatQueue({ filePath, getBinding: binding, poster: null });
+  first.enqueue({ text: 'durable reply', messageId: 'reply-1' });
+  first.stop();
+  let calls = 0;
+  const restarted = createOwnerLiveChatQueue({
+    filePath,
+    getBinding: binding,
+    poster: { post: async () => { calls += 1; throw new Error('socket closed after send'); } },
+  });
+  await restarted.pump();
+  await restarted.pump();
+  assert.equal(calls, 1);
+  assert.equal(restarted.snapshot().queued, 0);
+  assert.equal(restarted.enqueue({ text: 'durable reply', messageId: 'reply-1' }).status, 'duplicate');
+  restarted.stop();
 });

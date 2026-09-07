@@ -6,6 +6,9 @@
  * the YouTube Data API call; this module never handles credentials.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+
 const DEFAULT_RATE_MS = 10_000;
 const MAX_CHUNK = 200;
 const OFF_VALUES = new Set(['0', 'false', 'off']);
@@ -66,6 +69,7 @@ export function createOwnerLiveChatQueue({
   now = Date.now,
   rateMs = DEFAULT_RATE_MS,
   enabled = ownerLiveChatPostingEnabled(),
+  filePath = '',
 } = {}) {
   const pacing = Math.max(1_000, Number(rateMs) || DEFAULT_RATE_MS);
   let currentPoster = poster;
@@ -78,6 +82,34 @@ export function createOwnerLiveChatQueue({
   let lastPostedAt = 0;
   let status = enabled ? 'ready' : 'off';
   let sequence = 0;
+  let delivered = new Set();
+
+  if (filePath) {
+    try {
+      const stored = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      rows = Array.isArray(stored?.rows) ? stored.rows.filter((row) => row?.id && row?.text) : [];
+      delivered = new Set(Array.isArray(stored?.delivered) ? stored.delivered.slice(-2_000) : []);
+      lastError = bounded(stored?.lastError, 240);
+      lastPostedAt = Math.max(0, Number(stored?.lastPostedAt) || 0);
+    } catch {
+      // First run or unreadable state starts with an empty queue.
+    }
+  }
+
+  function persist() {
+    if (!filePath) return;
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const temporary = `${filePath}.tmp`;
+    fs.writeFileSync(temporary, `${JSON.stringify({
+      version: 1,
+      rows,
+      delivered: [...delivered].slice(-2_000),
+      lastError,
+      lastPostedAt,
+    }, null, 2)}\n`, { mode: 0o600 });
+    fs.chmodSync(temporary, 0o600);
+    fs.renameSync(temporary, filePath);
+  }
 
   function binding() {
     try { return bindingProvider?.() || {}; } catch { return {}; }
@@ -152,8 +184,14 @@ export function createOwnerLiveChatQueue({
       if (!result?.ok) {
         status = isQuotaError(null, result) ? 'quota' : 'error';
         lastError = bounded(result?.reason || result?.status || 'YouTube write failed', 240);
+        if (status !== 'quota') {
+          rows.shift();
+          delivered.add(row.id);
+          lastError = `Delivery uncertain; not retried: ${lastError}`;
+        }
       } else {
         rows.shift();
+        if (!rows.some((candidate) => candidate.id === row.id)) delivered.add(row.id);
         lastPostAt = now();
         lastPostedAt = lastPostAt;
         lastError = '';
@@ -162,7 +200,13 @@ export function createOwnerLiveChatQueue({
     } catch (error) {
       status = isQuotaError(error) ? 'quota' : 'error';
       lastError = bounded(error?.message || 'YouTube write failed', 240);
+      if (status !== 'quota') {
+        rows.shift();
+        delivered.add(row.id);
+        lastError = `Delivery uncertain; not retried: ${lastError}`;
+      }
     } finally {
+      persist();
       posting = false;
       if (rows.length) schedule(Math.max(0, lastPostAt + pacing - now()));
     }
@@ -176,8 +220,13 @@ export function createOwnerLiveChatQueue({
     }
     const chunks = chunkOwnerLiveChatText(text);
     if (!chunks.length) return { ok: false, status: 'invalid', queued: rows.length };
-    const id = `${bounded(messageId, 80) || 'cloudy'}-${now()}-${sequence++}`;
+    const stableId = bounded(messageId, 80);
+    if (stableId && (delivered.has(stableId) || rows.some((row) => row.id === stableId))) {
+      return { ok: true, status: 'duplicate', queued: rows.length, id: stableId };
+    }
+    const id = stableId || `cloudy-${now()}-${sequence++}`;
     chunks.forEach((chunk, index) => rows.push({ id, index, text: chunk, source: bounded(source, 80) }));
+    persist();
     const target = liveBinding();
     status = target.commandsEnabled && target.videoId && target.liveChatId ? 'ready' : 'no-live';
     schedule(Math.max(0, lastPostAt + pacing - now()));
@@ -222,6 +271,6 @@ export function createOwnerLiveChatQueue({
     handle,
     setPoster,
     setBindingProvider,
-    stop() { clearTimer(); rows = []; },
+    stop() { clearTimer(); },
   };
 }

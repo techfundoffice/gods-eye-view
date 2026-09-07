@@ -17,7 +17,7 @@ export const DEFAULT_HERMES_YOUTUBE_ADMIN_HANDLE = 'TechfundOffice';
 
 export const DEFAULT_HERMES_YOUTUBE_ADMIN = Object.freeze({
   emails: Object.freeze([DEFAULT_HERMES_YOUTUBE_ADMIN_EMAIL]),
-  handles: Object.freeze([DEFAULT_HERMES_YOUTUBE_ADMIN_HANDLE, 'Techfund Office']),
+  handles: Object.freeze([DEFAULT_HERMES_YOUTUBE_ADMIN_HANDLE, 'Techfund Office', 'cloudcomputerai']),
   channelIds: Object.freeze([]),
 });
 

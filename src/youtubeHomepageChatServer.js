@@ -162,6 +162,7 @@ function publicFeedBody(identity, extras = {}) {
  * @param {() => Promise<Function|{call: Function, ownerKey?: string}|null>} [options.getOwnerCall]
  * @param {Function} [options.now]
  * @param {object|null} [options.commandRuntime]
+ * @param {object|null} [options.ownerConsole]
  * @param {{poll: Function}|null} [options.innerTubeChat]
  * @param {() => Promise<string>} [options.discoverInnerTubeVideo]
  */
@@ -173,6 +174,7 @@ export function createYoutubeHomepageChatMiddleware({
   getOwnerCall = null,
   now = Date.now,
   commandRuntime = null,
+  ownerConsole = null,
   innerTubeChat = null,
   discoverInnerTubeVideo = null,
 } = {}) {
@@ -213,6 +215,12 @@ export function createYoutubeHomepageChatMiddleware({
   const executorMiddleware = commandRuntime?.middleware?.({
     getBinding: () => lastBinding,
   });
+
+  async function ownerMessages(items = [], binding = lastBinding, commands = []) {
+    if (!ownerConsole) return [];
+    await ownerConsole.registerMessages?.(items, binding);
+    return ownerConsole.publicRows?.(binding, commands) || [];
+  }
 
   const youtubeHomepageChatMiddleware = async function youtubeHomepageChatMiddleware(req, res) {
     const method = String(req.method || 'GET').toUpperCase();
@@ -272,6 +280,7 @@ export function createYoutubeHomepageChatMiddleware({
         : item;
       const registered = registerItem ? await commandRuntime?.registerMessage?.(registerItem, lastBinding) : { recognized: false };
       const commands = await commandRuntime?.statuses?.(lastBinding) || [];
+      const ownerRows = await ownerMessages(items, lastBinding, commands);
       void Promise.resolve(commandRuntime?.deliverReplies?.(lastBinding)).catch(() => {});
       // Best-effort mirror into the live YouTube chat when poster/runtime supports it
       try {
@@ -373,6 +382,7 @@ export function createYoutubeHomepageChatMiddleware({
         await Promise.allSettled(items.map((item) => commandRuntime?.registerMessage?.(item, lastBinding)));
       }
       const commands = await commandRuntime?.statuses?.(lastBinding) || [];
+      const ownerRows = await ownerMessages(items, lastBinding, commands);
       void Promise.resolve(commandRuntime?.deliverReplies?.(lastBinding)).catch(() => {});
       sendJson(res, 200, publicFeedBody(snap, {
         items,
@@ -381,6 +391,7 @@ export function createYoutubeHomepageChatMiddleware({
         updatedAt: Math.max(0, Number(snap.updatedAt) || now()),
         snapshotAgeMs: Math.max(0, Number(snap.snapshotAgeMs) || 0),
         commands,
+        ownerMessages: ownerRows,
         ...(snap.error?.kind || snap.error?.message ? {
           error: {
             kind: boundedText(snap.error.kind, 40),
@@ -479,12 +490,13 @@ export function createYoutubeHomepageChatMiddleware({
             commandsEnabled: true,
             liveChatId: 'innertube',
           };
-          const commands = await commandRuntime?.statuses?.(lastBinding) || [];
           if (fallbackItems.length) {
             await Promise.allSettled(
               fallbackItems.map((item) => commandRuntime?.registerMessage?.(item, lastBinding)),
             );
           }
+          const commands = await commandRuntime?.statuses?.(lastBinding) || [];
+          const ownerRows = await ownerMessages(fallbackItems, lastBinding, commands);
           sendJson(res, 200, publicFeedBody(fallbackIdentity, {
             items: fallbackItems,
             nextPageToken: boundedText(result.nextPageToken, MAX_CONTINUATION),
@@ -493,6 +505,7 @@ export function createYoutubeHomepageChatMiddleware({
               Math.min(30_000, Number(result.pollingIntervalMillis) || 5_000),
             ),
             commands,
+            ownerMessages: ownerRows,
           }));
           return;
         } catch (error) {
@@ -522,7 +535,10 @@ export function createYoutubeHomepageChatMiddleware({
 
     if (!verifiedLive) {
       const commands = await commandRuntime?.statuses?.({ ...lastBinding, commandsEnabled: false }) || [];
-      const extras = { commands };
+      const extras = {
+        commands,
+        ownerMessages: await ownerMessages([], { ...lastBinding, commandsEnabled: false }, commands),
+      };
       if (identity.error?.kind || identity.error?.message) {
         extras.error = {
           kind: boundedText(identity.error.kind, 40),
@@ -543,19 +559,33 @@ export function createYoutubeHomepageChatMiddleware({
         await Promise.allSettled(items.map((item) => commandRuntime?.registerMessage?.(item, binding)));
       }
       const commands = await commandRuntime?.statuses?.(binding) || [];
+      const ownerRows = await ownerMessages(items, binding, commands);
       void Promise.resolve(commandRuntime?.deliverReplies?.(binding)).catch(() => {});
       sendJson(res, 200, publicFeedBody(identity, {
         items,
         nextPageToken: boundedText(result.nextPageToken, MAX_CONTINUATION),
         pollingIntervalMillis: Math.max(5_000, Math.min(30_000, Number(result.pollingIntervalMillis) || 5_000)),
         commands,
+        ownerMessages: ownerRows,
       }));
     } catch (error) {
       if (fallbackChat && typeof fallbackChat.poll === 'function' && videoId) {
         try {
           const result = await fallbackChat.poll({ videoId, continuation: pageToken, cacheKey: 'homepage-fallback' });
           const fallbackItems = (result.items || []).map((item) => publicMessage(item, videoId, now, { commandsEnabled: true })).filter(Boolean);
-          sendJson(res, 200, publicFeedBody({ ...identity, active: true, status: 'live', liveChatId: 'innertube' }, { items: fallbackItems, nextPageToken: boundedText(result.nextPageToken, MAX_CONTINUATION), pollingIntervalMillis: Math.max(800, Math.min(30_000, Number(result.pollingIntervalMillis) || 5_000)), commands: await commandRuntime?.statuses?.({ ...lastBinding, liveChatId: 'innertube', commandsEnabled: true }) || [] }));
+          const fallbackBinding = { ...lastBinding, liveChatId: 'innertube', commandsEnabled: true };
+          if (fallbackItems.length) {
+            await Promise.allSettled(fallbackItems.map((item) => commandRuntime?.registerMessage?.(item, fallbackBinding)));
+          }
+          const commands = await commandRuntime?.statuses?.(fallbackBinding) || [];
+          const ownerRows = await ownerMessages(fallbackItems, fallbackBinding, commands);
+          sendJson(res, 200, publicFeedBody({ ...identity, active: true, status: 'live', liveChatId: 'innertube' }, {
+            items: fallbackItems,
+            nextPageToken: boundedText(result.nextPageToken, MAX_CONTINUATION),
+            pollingIntervalMillis: Math.max(800, Math.min(30_000, Number(result.pollingIntervalMillis) || 5_000)),
+            commands,
+            ownerMessages: ownerRows,
+          }));
           return;
         } catch { /* report the owner error below */ }
       }

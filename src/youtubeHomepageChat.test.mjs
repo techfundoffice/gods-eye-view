@@ -133,6 +133,51 @@ test('homepage feed starts the AI for every live comment and exposes normalized 
   assert.doesNotMatch(serialized, /must-not-leak|profileImageUrl|apiKey|streamKey|owner-session|CHAT-LIVE|viewer-oauth|stale-id/);
 });
 
+test('homepage feed mirrors verified owner messages and command state through the owner console', async () => {
+  const registered = [];
+  const ownerConsole = {
+    async registerMessages(items, binding) {
+      registered.push({ items, binding });
+    },
+    async publicRows(_binding, commands) {
+      return [{
+        commentId: 'owner-1',
+        authorHandle: '@cloudcomputerai',
+        text: 'are u ther cloudy',
+        state: commands[0]?.state || 'received',
+      }];
+    },
+  };
+  const middleware = createYoutubeHomepageChatMiddleware({
+    discoverActive: async () => liveIdentity(),
+    listChat: async () => ({
+      items: [{
+        id: 'owner-1',
+        snippet: {
+          displayMessage: 'are u ther cloudy',
+          publishedAt: '2026-09-06T17:37:00.000Z',
+        },
+        authorHandle: '@cloudcomputerai',
+        authorDetails: {
+          displayName: '@cloudcomputerai',
+          isChatOwner: true,
+        },
+      }],
+    }),
+    ownerConsole,
+  });
+  const response = await invoke(middleware);
+  assert.equal(response.status, 200);
+  assert.equal(registered.length, 1);
+  assert.equal(registered[0].items[0].authorHandle, '@cloudcomputerai');
+  assert.deepEqual(response.body.ownerMessages, [{
+    commentId: 'owner-1',
+    authorHandle: '@cloudcomputerai',
+    text: 'are u ther cloudy',
+    state: 'received',
+  }]);
+});
+
 test('homepage feed is explicitly offline when the owner has no active broadcast', async () => {
   let polls = 0;
   const middleware = createYoutubeHomepageChatMiddleware({

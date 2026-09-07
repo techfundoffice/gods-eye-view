@@ -66,6 +66,7 @@ import { createHermesTrainingRuntime } from './src/hermesTrainingRuntime.js';
 import { createHermesTrainingViewerGate } from './src/hermesTrainingViewerGate.js';
 import { createYoutubeLiveChatPoster } from './src/hermesYoutubeReply.js';
 import { createOwnerLiveChatQueue } from './src/ownerLiveChatQueue.js';
+import { createYoutubeOwnerCommandConsole } from './src/youtubeOwnerCommandConsole.js';
 import { createLiveCommentIngestWorker } from './src/youtubeLiveCommentIngest.js';
 import { createLiveStreamController } from './src/liveStream.js';
 import { createLiveSessionController } from './src/liveSession.js';
@@ -77,7 +78,7 @@ import { createYoutubeTrendingCommentary } from './src/youtubeTrendingCommentary
 import { createAdminAuth } from './src/adminAuth.js';
 import { createAdminStore } from './src/adminStore.js';
 import { createReplitAdminAuth } from './src/replitAdminAuth.js';
-import { normalizeHermesYoutubeAdmin } from './src/hermesYoutubeAdmin.js';
+import { createHermesAdminCliInterpreter, normalizeHermesYoutubeAdmin } from './src/hermesYoutubeAdmin.js';
 import {
   createOwnerLiveDiscovery,
   createYoutubeApiCaller,
@@ -7762,16 +7763,38 @@ export function youtubeProxy({
         body,
       });
     },
+    maxAttempts: 1,
   });
   commandRuntime.setYoutubePoster?.(ownerLiveChatPoster);
+  const ownerLiveChatQueue = sharedOwnerLiveChatQueue({
+    poster: ownerLiveChatPoster,
+    filePath: path.join(process.cwd(), '.local', 'owner-live-chat-queue.json'),
+  });
+  const ownerAdminInterpreter = createHermesAdminCliInterpreter({ goLive: goLiveNow });
+  const ownerConsole = createYoutubeOwnerCommandConsole({
+    getOwnerConfig: () => sharedAdminStore().read().hermesYoutubeAdmin,
+    executeAdmin: (input) => ownerAdminInterpreter({
+      comment: input.command,
+      viewer: input.viewer || '@cloudcomputerai',
+      authorHandle: input.authorHandle || '@cloudcomputerai',
+      videoId: input.videoId,
+      commentId: input.commentId,
+      mode: 'execute',
+    }),
+    postReply: ({ commentId, text }) => ownerLiveChatQueue.enqueue({
+      text,
+      source: 'owner-command',
+      messageId: `owner-${commentId}`,
+    }),
+  });
   const homepageChatMiddleware = createYoutubeHomepageChatMiddleware({
     ingest: commentIngest,
     commandRuntime,
     getOwnerCall,
     innerTubeChat: createYoutubeInnerTubeChat(),
     discoverInnerTubeVideo: () => discoverPublicLiveVideo({ channel: '@cloudcomputerai' }),
+    ownerConsole,
   });
-  const ownerLiveChatQueue = sharedOwnerLiveChatQueue({ poster: ownerLiveChatPoster });
   ownerLiveChatQueue.setBindingProvider(
     () => homepageChatMiddleware.getBinding?.() || sharedGevBinding(),
   );
