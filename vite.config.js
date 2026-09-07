@@ -94,6 +94,7 @@ import {
 } from './src/youtubeToollessCursor.js';
 import { mapPlaceSuggestions } from './src/locationSuggest.js';
 import { publicApiCatalogProxy } from './src/publicApiProxies.js';
+import { googleApiLibraryProxy } from './src/googleApiLibraryServer.js';
 
 let youtubeOAuthSingleton = null;
 let liveSessionSingleton = null;
@@ -7854,7 +7855,12 @@ export function youtubeProxy({
         source: 'env-stream-key',
         at: new Date().toISOString(),
       })}\n`);
-      scheduleAutoGoLiveTransition(5_000);
+      // GEV_LIVE_ORPHAN_REAP_V1: do not immediately stack a second goLiveNow on
+      // top of the env-key encoder start — that was spawning duplicate ffmpeg.
+      const st = String(live?.status || '');
+      if (!['starting','encoding','ingesting','waiting-for-youtube','live'].includes(st)) {
+        scheduleAutoGoLiveTransition(5_000);
+      }
     }).catch(async (error) => {
       await fsp.writeFile('/tmp/gev-go-now-result.json', `${JSON.stringify({
         status: 'error',
@@ -8053,6 +8059,7 @@ export default defineConfig(({ mode }) => {
       openAiRealtimeProxy(),
       googlePlacesContextProxy(),
       publicApiCatalogProxy(),
+      googleApiLibraryProxy(),
     ],
     server: {
       host: env.HOST || 'localhost',

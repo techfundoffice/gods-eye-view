@@ -16532,9 +16532,9 @@ body {
    #left-panel-stack. Phase C east chat rail is unchanged.
    ═══════════════════════════════════════════════════════════════════════════ */
 :root {
-  --youtube-mc-band: 330px;
-  --left-instrument-rail: 330px;
-  --left-collapsed-width: 176px;
+  --youtube-mc-band: 260px;
+  --left-instrument-rail: 260px;
+  --left-collapsed-width: 152px;
   --context-hud-dock-height: 0px;
   --display-cctv-dock-height: 0px;
   --gev-command-row-height: 2.6rem;
@@ -23591,3 +23591,177 @@ body > #cesium-credits,
   line-height: 20px !important;
 }
 /* === /GEV_EAST_RAIL_SINGLE_COLUMN_V1 === */
+
+
+/* === GEV_LEFT_NAV_NARROW_V1 === */
+:root {
+  --youtube-mc-band: 260px !important;
+  --left-instrument-rail: 260px !important;
+  --left-col-w: var(--youtube-mc-band) !important;
+}
+#left-panel-stack,
+#mission-control-panel,
+.left-instrument-rail {
+  max-width: 260px !important;
+}
+/* === /GEV_LEFT_NAV_NARROW_V1 === */
+
+/* === GEV_LEFT_NAV_WRAP_V1 === */
+/* Narrow left rail: wrap labels/chips instead of clipping them. */
+#left-panel-stack,
+#mission-control-nav,
+#left-yt-chrome {
+  overflow-x: hidden !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
+#left-panel-stack *,
+#mission-control-nav *,
+#left-yt-chrome * {
+  overflow-wrap: anywhere !important;
+  word-wrap: break-word !important;
+}
+
+#left-panel-stack .btn-label,
+#left-panel-stack .panel-title,
+#left-panel-stack .panel-subtitle,
+#left-panel-stack .panel-header,
+#left-panel-stack .panel-header span,
+#left-panel-stack .panel-header h2,
+#left-panel-stack .panel-header h3,
+#left-panel-stack .chip,
+#left-panel-stack .map-stack-chip,
+#left-panel-stack .map-stack-chip-label,
+#left-panel-stack button,
+#left-panel-stack .btn,
+#left-panel-stack label,
+#left-panel-stack .toggle-label,
+#left-panel-stack .layer-label,
+#left-yt-chrome .left-yt-ask-label,
+#left-yt-chrome .left-yt-ask-btn,
+#left-yt-chrome button,
+#mission-control-nav .btn-label,
+#mission-control-nav button {
+  white-space: normal !important;
+  text-overflow: clip !important;
+  overflow: visible !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  line-height: 1.25 !important;
+}
+
+#left-panel-stack #style-buttons,
+#left-panel-stack #control-panel #map-stack-chips,
+#left-panel-stack #control-panel .map-stack-chip-row,
+#left-panel-stack .chip-row,
+#left-panel-stack .panel-actions,
+#left-yt-chrome .left-yt-row,
+#left-yt-chrome .left-yt-actions {
+  flex-wrap: wrap !important;
+  row-gap: 0.35rem !important;
+}
+
+#left-panel-stack #style-buttons .btn-label {
+  white-space: normal !important;
+  line-height: 1.15 !important;
+}
+
+#left-panel-stack > #gev-admin-credits,
+#left-panel-stack > #gev-admin-credits > #admin-launch,
+#left-panel-stack > #gev-admin-credits > .admin-launch {
+  white-space: normal !important;
+  max-width: 100% !important;
+  overflow: visible !important;
+}
+/* === /GEV_LEFT_NAV_WRAP_V1 === */
+
+/* GEV_GOOGLE_API_LIBRARY_V1 */
+.google-api-library-nav{margin:10px 8px 14px;padding:10px;border:1px solid #286179;border-radius:8px;background:#04101acc;color:#dff7ff}.google-api-library-heading{display:flex;justify-content:space-between;margin-bottom:7px;color:#82ddff;font:700 10px monospace;letter-spacing:.1em}.google-api-library-rows{display:grid;gap:3px}.google-api-library-row{display:grid;grid-template-columns:1fr auto;gap:2px 7px;padding:6px;border:1px solid transparent;border-radius:5px;background:transparent;color:inherit;text-align:left;cursor:pointer}.google-api-library-row:hover,.google-api-library-row[data-state=on]{border-color:#3b91ae;background:#1e648033}.google-api-library-row strong{font-size:11px}.google-api-library-row small{grid-column:1/-1;color:#87a5b2;font-size:9px}.google-api-library-row span{color:#ffad80;font:700 9px monospace}.google-api-library-row[data-state=on] span{color:#80f2ba}.google-api-hud-chips{position:fixed;z-index:20;top:12px;left:50%;display:flex;gap:4px;transform:translateX(-50%);pointer-events:none}.google-api-hud-chip{padding:4px 7px;border:1px solid #80f2ba;border-radius:999px;background:#021219d9;color:#9fffc9;font:700 9px monospace}.admin-google-library{display:grid;gap:12px;max-width:760px}.admin-google-library-demo{padding:3px 7px;border-radius:999px;background:#ffbd4a;color:#221500;font:800 10px monospace}.admin-google-library-status.warn,.admin-google-library-message{color:#ffad80}.admin-google-library-facts{color:#a9c3ce;font:11px monospace}.admin-google-library-form{display:flex;gap:8px;align-items:end}.admin-google-library-key{padding:9px;background:#07141e;color:#e5fbff}.admin-google-library-row{display:flex;justify-content:space-between;padding:8px;border-bottom:1px solid #82ddff22;color:#b8d0da;font-size:11px}
+
+/* === GEV_LEFT_STACK_SCROLL_V2 ===
+   Authoritative YouTube/left-instrument layout; the rail is the only scroll port. */
+:root { --gev-left-rail-width: 260px; --gev-left-yt-chrome-sticky-height: 4.85rem; }
+#left-panel-stack {
+  position: fixed !important; top: var(--youtube-north-band, var(--gev-top-chrome-height, 4rem)) !important;
+  bottom: var(--youtube-south-band, 4vh) !important; left: 0 !important; right: auto !important;
+  width: var(--gev-left-rail-width) !important; max-width: var(--gev-left-rail-width) !important;
+  min-height: 0 !important; height: auto !important; max-height: none !important;
+  display: flex !important; flex-direction: column !important; align-items: stretch !important;
+  overflow-x: hidden !important; overflow-y: auto !important; overscroll-behavior: contain;
+  pointer-events: auto !important; box-sizing: border-box !important;
+}
+#left-panel-stack > #left-yt-chrome {
+  position: sticky !important; top: 0 !important; z-index: 9 !important; order: -30 !important;
+  flex: 0 0 auto !important; min-height: 0 !important; max-height: var(--gev-left-yt-chrome-sticky-height) !important;
+  height: auto !important; overflow: hidden !important; pointer-events: auto !important;
+}
+#left-panel-stack > #left-nav-autoscroll-bar {
+  position: sticky !important; top: var(--gev-left-yt-chrome-sticky-height) !important; z-index: 8 !important;
+  order: -20 !important; flex: 0 0 auto !important; min-height: 0 !important; max-height: 2.15rem !important;
+  height: auto !important; overflow: hidden !important; pointer-events: auto !important;
+}
+#left-panel-stack > #data-panel,
+#left-panel-stack > #left-default-view-panel,
+#left-panel-stack > #scene-panel,
+#left-panel-stack > #cctv-panel,
+#left-panel-stack > #youtube-panel,
+#left-panel-stack > #global-context-panel,
+#left-panel-stack > #control-panel,
+#left-panel-stack > #location-bar,
+#left-panel-stack > #gev-admin-credits {
+  position: relative !important; inset: auto !important; top: auto !important; right: auto !important;
+  bottom: auto !important; left: auto !important; transform: none !important; flex: 0 0 auto !important;
+  width: 100% !important; max-width: 100% !important; min-height: 0 !important; height: auto !important;
+  max-height: none !important; overflow: visible !important; pointer-events: auto !important;
+}
+#left-panel-stack > #data-panel .data-panel-inner,
+#left-panel-stack > #scene-panel .scene-panel-inner,
+#left-panel-stack > #cctv-panel .cctv-panel-inner,
+#left-panel-stack > #youtube-panel .youtube-panel-inner,
+#left-panel-stack > #global-context-panel .global-context-panel-inner {
+  position: relative !important; height: auto !important; max-height: none !important; overflow: visible !important;
+}
+#left-panel-stack > #data-panel { order: 1 !important; }
+#left-panel-stack > #left-default-view-panel { order: 2 !important; }
+#left-panel-stack > #scene-panel { order: 3 !important; }
+#left-panel-stack > #cctv-panel { order: 4 !important; }
+#left-panel-stack > #youtube-panel { order: 5 !important; }
+#left-panel-stack > #global-context-panel { order: 6 !important; }
+#left-panel-stack > #left-yt-chrome, #left-panel-stack > #left-nav-autoscroll-bar { width: 100% !important; max-width: 100% !important; }
+#left-panel-stack > #left-default-view-panel {
+  margin: 0 !important; padding: 0.45rem 0.5rem 0.35rem !important; box-sizing: border-box !important;
+  background: var(--glass-bg, rgba(5, 15, 24, 0.86)) !important;
+  border: 1px solid var(--glass-border, rgba(110, 220, 255, 0.2)) !important;
+  border-radius: var(--panel-radius, 0.55rem) !important;
+}
+#left-panel-stack > #left-default-view-panel .left-default-view-header { min-height: 1rem !important; margin: 0 0 0.25rem !important; }
+#left-panel-stack > #left-default-view-panel .default-view-row { width: 100% !important; margin: 0 !important; padding: 0 !important; }
+#left-panel-stack > #left-default-view-panel .default-view-btn { min-height: 2rem !important; padding: 0.35rem 0.55rem !important; }
+#data-toggles > #google-api-library-nav {
+  order: -100 !important; margin: 0 0 0.3rem !important; padding: 0.25rem 0 !important;
+  border: 0 !important; background: transparent !important; color: inherit !important;
+}
+#data-toggles > #google-api-library-nav .google-api-library-heading {
+  display: flex !important; align-items: center !important; gap: 0.4rem !important;
+  margin: 0.1rem 0 0.2rem !important; padding: 0.15rem 0.5rem !important;
+  color: var(--accent, #82ddff) !important; font: 700 0.58rem/1.2 var(--font-mono, monospace) !important; letter-spacing: 0.1em !important;
+}
+#data-toggles > #google-api-library-nav .google-api-library-heading > span:last-child { margin-left: auto !important; opacity: 0.6 !important; font-size: 0.48rem !important; }
+#data-toggles > #google-api-library-nav .google-api-library-rows { display: flex !important; flex-direction: column !important; gap: 1px !important; }
+#data-toggles > #google-api-library-nav .google-api-library-row {
+  display: block !important; width: 100% !important; min-height: 0 !important; margin: 0 !important;
+  padding: 3px 8px 2px !important; border: 0 !important; border-radius: 6px !important;
+  background: transparent !important; color: inherit !important; text-align: left !important; cursor: pointer !important;
+}
+#data-toggles > #google-api-library-nav .google-api-library-row:hover,
+#data-toggles > #google-api-library-nav .google-api-library-row:focus-visible { background: rgba(255,255,255,0.06) !important; outline: none !important; }
+#data-toggles > #google-api-library-nav .google-api-library-row .data-toggle-left { min-width: 0 !important; color: inherit !important; }
+#data-toggles > #google-api-library-nav .google-api-library-row .data-name { font-size: 0.58rem !important; letter-spacing: 0.02em !important; }
+#data-toggles > #google-api-library-nav .google-api-library-state { display: inline-block !important; min-width: 2.2rem !important; padding: 1px 7px !important; text-align: center !important; font-size: 0.5rem !important; }
+#data-toggles > #google-api-library-nav .google-api-library-state.active { color: var(--accent, #00d4ff) !important; border-color: var(--accent, #00d4ff) !important; background: var(--accent-dim, rgba(0,212,255,0.12)) !important; }
+#data-toggles > #google-api-library-nav .google-api-library-meta { display: none !important; padding-left: 22px !important; margin-top: 1px !important; color: var(--text-muted, rgba(180,220,235,0.72)) !important; font-size: 0.48rem !important; }
+#data-toggles > #google-api-library-nav .google-api-library-row:hover .google-api-library-meta,
+#data-toggles > #google-api-library-nav .google-api-library-row:focus-visible .google-api-library-meta { display: block !important; }
+/* === /GEV_LEFT_STACK_SCROLL_V2 === */

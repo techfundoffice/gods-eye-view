@@ -9867,6 +9867,25 @@ export class StyleManager {
   _initDefaultViewButton() {
     this._defaultViewBtn = document.getElementById('default-view-btn');
     if (!this._defaultViewBtn) return;
+    // Keep one real button and handler, but put its row in the left scroll flow.
+    const row = this._defaultViewBtn.closest('.default-view-row');
+    const stack = document.getElementById('left-panel-stack');
+    const dataPanel = document.getElementById('data-panel');
+    if (row && stack && dataPanel) {
+      let section = document.getElementById('left-default-view-panel');
+      if (!section) {
+        section = document.createElement('section');
+        section.id = 'left-default-view-panel';
+        section.className = 'left-default-view-panel';
+        section.setAttribute('aria-label', 'Default View');
+        const header = document.createElement('div');
+        header.className = 'panel-header left-default-view-header';
+        header.innerHTML = '<span class="panel-title">DEFAULT VIEW</span><span class="panel-divider"></span>';
+        section.appendChild(header);
+        dataPanel.parentElement.insertBefore(section, dataPanel.nextSibling);
+      }
+      section.appendChild(row);
+    }
     this._defaultViewHandler = () => {
       this.applyGoogleEarthDefaultView?.().catch((error) => {
         console.warn('[Default View]', error);

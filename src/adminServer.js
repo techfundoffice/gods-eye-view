@@ -39,6 +39,7 @@ import { normalizePluginManifest } from './adminPluginRegistry.js';
 import { createAdminStore } from './adminStore.js';
 import { publicComposioError } from './composioAdminServer.js';
 import { createOpenRouterAdminSecret, resolveOpenRouterApiKey } from './openrouterAdminSecret.js';
+import { createGoogleApiSecret, verifyGoogleApiKey, verifyGoogleLibraryIntegrations, GOOGLE_API_LIBRARY_IDS, GOOGLE_API_LIBRARY_NAMES } from './googleApiLibraryServer.js';
 import { normalizeHermesYoutubeAdmin } from './hermesYoutubeAdmin.js';
 import { normalizeHomeVideoConfig } from './homeVideoModeration.js';
 import { normalizeYoutubeTrendingConfig } from './youtubeTrendingCommentary.js';
@@ -189,6 +190,7 @@ export function createAdminMiddleware({
   readManifest = readPluginManifest,
   version = '1.0.0',
   openrouterSecret = createOpenRouterAdminSecret(),
+  googleSecret = createGoogleApiSecret(),
   commandRuntime = null,
   getGevBinding = () => ({}),
   getHermesStatus = () => ({}),
@@ -812,6 +814,32 @@ export function createAdminMiddleware({
         }
         sendJson(res, 405, { error: { kind: 'method', message: 'Use GET or POST' } });
         return true;
+      }
+      if (first === 'google-library') {
+        if (segments.length === 1 && req.method === 'GET') {
+          const status=googleSecret.publicStatus();
+          sendJson(res,200,{...status,libraries:GOOGLE_API_LIBRARY_IDS.map(id=>({id,name:GOOGLE_API_LIBRARY_NAMES[id],active:false}))});
+          return;
+        }
+        if (segments[1] === 'verify' && req.method === 'POST') {
+          const result=await verifyGoogleLibraryIntegrations({secret:googleSecret});
+          googleSecret.recordVerify(result);
+          googleSecret.recordIntegrationVerify('earthEngine',result.earthEngine);
+          googleSecret.recordIntegrationVerify('immersive',result.immersive);
+          sendJson(res,result.ok?200:(result.status||502),{...googleSecret.publicStatus(),...result});
+          return;
+        }
+        if (segments.length === 1 && req.method === 'POST') {
+          const body=await readJsonBody(req);
+          try {
+            if (body.apiKey) googleSecret.setKey(body.apiKey,{isDemo:Boolean(body.isDemo),label:body.label});
+            if (body.earthEngine && typeof body.earthEngine === 'object') googleSecret.setEarthEngine(body.earthEngine);
+            if (body.immersive && typeof body.immersive === 'object') googleSecret.setImmersive(body.immersive);
+            sendJson(res,200,{...googleSecret.publicStatus(),libraries:GOOGLE_API_LIBRARY_IDS.map(id=>({id,name:GOOGLE_API_LIBRARY_NAMES[id],active:false}))});
+          } catch(error) { sendJson(res,error.status||400,{error:{kind:'invalid',message:error.message}}); }
+          return;
+        }
+        sendJson(res,405,{error:{kind:'method',message:'Use GET or POST'}}); return;
       }
       if (first === 'openrouter') {
         if (segments.length === 1 && req.method === 'GET') {

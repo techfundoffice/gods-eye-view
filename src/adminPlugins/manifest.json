@@ -6,6 +6,12 @@
     "module": "./openrouter.js"
   },
   {
+    "id": "google-library",
+    "label": "Google API Library",
+    "description": "Google Maps Platform catalog, DEMO key, status, and verification.",
+    "module": "./google-library.js"
+  },
+  {
     "id": "google-earth",
     "label": "Google Earth",
     "description": "Show Google Photorealistic 3D Tiles on the globe and report key/tileset status.",

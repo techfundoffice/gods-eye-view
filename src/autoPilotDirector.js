@@ -65,6 +65,7 @@ export const AUTO_PILOT_SEED_CITIES = Object.freeze([
 /** Famous close-up hooks. Thermal is a look, not a stacked garnish. */
 export const AUTO_PILOT_HOOKS = Object.freeze([
   Object.freeze({
+    id: 'times-square',
     kind: 'street',
     query: 'Times Square, New York',
     label: 'Times Square',
@@ -73,6 +74,7 @@ export const AUTO_PILOT_HOOKS = Object.freeze([
     line: 'Hook: Times Square at street level. Chat, drop a city.',
   }),
   Object.freeze({
+    id: 'eiffel-thermal',
     kind: 'thermal',
     query: 'Eiffel Tower, Paris',
     label: 'Eiffel Tower',
@@ -81,6 +83,7 @@ export const AUTO_PILOT_HOOKS = Object.freeze([
     line: 'Hook: thermal on the Tower. Warm iron over the Seine.',
   }),
   Object.freeze({
+    id: 'shibuya-street',
     kind: 'street',
     query: 'Shibuya Crossing, Tokyo',
     label: 'Shibuya Crossing',
@@ -88,14 +91,33 @@ export const AUTO_PILOT_HOOKS = Object.freeze([
     longitude: 139.7004,
     line: 'Hook: Shibuya at shoe-leather height.',
   }),
-  Object.freeze({ kind: 'orbit', line: 'Soft orbit while I cue the next city.' }),
+  Object.freeze({ id: 'soft-orbit', kind: 'orbit', line: 'Soft orbit while I cue the next city.' }),
   Object.freeze({
+    id: 'gg-thermal',
     kind: 'thermal',
     query: 'Golden Gate Bridge, San Francisco',
     label: 'Golden Gate Bridge',
     latitude: 37.8199,
     longitude: -122.4783,
     line: 'Hook: thermal on the Gate. Orange steel, cold bay.',
+  }),
+  Object.freeze({
+    id: 'burj-street',
+    kind: 'street',
+    query: 'Burj Khalifa, Dubai',
+    label: 'Burj Khalifa',
+    latitude: 25.1972,
+    longitude: 55.2744,
+    line: 'Hook: Burj at street level. Desert glass, open chat.',
+  }),
+  Object.freeze({
+    id: 'opera-street',
+    kind: 'street',
+    query: 'Sydney Opera House, Sydney',
+    label: 'Sydney Opera House',
+    latitude: -33.8568,
+    longitude: 151.2153,
+    line: 'Hook: Opera House shoreline. Comment your harbor city.',
   }),
 ]);
 
@@ -499,7 +521,7 @@ export function pickAvoiding(list, recentIds = [], rand = Math.random, preferUnu
 /**
  * Pure episode plan — random worldwide city + ability, avoiding recent repeats.
  * @param {number} index
- * @param {{cities?: object[], garnishes?: object[], hooks?: object[], recentCityIds?: string[], recentGarnishIds?: string[], rand?: function}} [lists]
+ * @param {{cities?: object[], garnishes?: object[], hooks?: object[], recentCityIds?: string[], recentGarnishIds?: string[], recentHookIds?: string[], rand?: function}} [lists]
  */
 export function planEpisode(index, lists = {}) {
   const cities = lists.cities || AUTO_PILOT_SEED_CITIES;
@@ -509,7 +531,9 @@ export function planEpisode(index, lists = {}) {
   const i = Math.max(0, Number(index) || 0);
   const city = pickAvoiding(cities, lists.recentCityIds || [], rand) || cities[0];
   const garnish = pickAvoiding(garnishes, lists.recentGarnishIds || [], rand, lists.usedGarnishIds || null) || garnishes[0];
-  const hook = hooks[Math.floor(rand() * hooks.length) % hooks.length];
+  // GEV_AP_HOOK_AVOID_V1 — landmark hooks (esp. Eiffel thermal) were pure-random
+  // and could fire back-to-back; avoid recentHookIds like cities/garnishes.
+  const hook = pickAvoiding(hooks, lists.recentHookIds || [], rand) || hooks[0];
   const reset = rand() < 0.5 ? 'default-view' : 'gods-eye-view';
   const question = ENGAGE_QUESTIONS[Math.floor(rand() * ENGAGE_QUESTIONS.length) % ENGAGE_QUESTIONS.length](city.label);
   const cta = AUTO_PILOT_YT_CTAS[Math.floor(rand() * AUTO_PILOT_YT_CTAS.length) % AUTO_PILOT_YT_CTAS.length](city.label);
@@ -564,6 +588,7 @@ export function createAutoPilotDirector(options = {}) {
   let loopPromise = null;
   const recentCityIds = [];
   const recentGarnishIds = [];
+  const recentHookIds = [];
   const visitLog = [];
   const weatherQueue = [];
   let cctvKnownDead = false;
@@ -1165,6 +1190,7 @@ export function createAutoPilotDirector(options = {}) {
     } catch { /* ignore */ }
     remember(recentCityIds, plan.city?.id);
     remember(recentGarnishIds, plan.garnish?.id);
+    remember(recentHookIds, plan.hook?.id);
   };
 
   const loop = async (gen) => {
@@ -1178,6 +1204,7 @@ export function createAutoPilotDirector(options = {}) {
           let plan = planEpisode(episode, {
             recentCityIds: [...recentCityIds],
             recentGarnishIds: [...recentGarnishIds],
+            recentHookIds: [...recentHookIds],
             currentStop: currentStop ? { ...currentStop } : null,
             usedGarnishIds: visitLog.slice(-coverN).map((row) => row && row.garnishId).filter(Boolean),
           });
@@ -1343,6 +1370,7 @@ export function createAutoPilotDirector(options = {}) {
       isLeader: readLeader()?.tabId === tabId,
       recentCityIds: [...recentCityIds],
       recentGarnishIds: [...recentGarnishIds],
+      recentHookIds: [...recentHookIds],
       visitLog: visitLog.slice(-20),
       weatherQueueLength: weatherQueue.length,
     }),

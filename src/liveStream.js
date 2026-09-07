@@ -924,6 +924,21 @@ export function createLiveStreamController({
    * @returns {Promise<object>} Public state.
    */
   async function start(input) {
+    // GEV_LIVE_ORPHAN_REAP_V1: Vite HMR / dual start paths can orphan prior
+    // ffmpeg+puppeteer children while this controller thinks it is idle.
+    try {
+      const { execFileSync } = await import('node:child_process');
+      const out = execFileSync('ps', ['-eo', 'pid=,cmd='], { encoding: 'utf8', maxBuffer: 2_000_000 });
+      for (const line of out.split('\n')) {
+        if (!/ffmpeg/.test(line) || !/rtmp:\/\/a\.rtmp\.youtube\.com\/live2/.test(line)) continue;
+        const pid = Number(String(line).trim().split(/\s+/, 1)[0]);
+        if (!Number.isFinite(pid) || pid <= 1) continue;
+        if (ffmpeg && ffmpeg.pid === pid) continue;
+        try { process.kill(pid, 'SIGTERM'); log(`reaped orphan ffmpeg pid=${pid}`); } catch { /* gone */ }
+      }
+    } catch (err) {
+      log(`orphan ffmpeg reap skipped: ${err?.message || err}`);
+    }
     const options = normalizeLiveOptions(input);
     const finger = fingerprint(options);
     if (isActiveLiveStatus(state.status)) {

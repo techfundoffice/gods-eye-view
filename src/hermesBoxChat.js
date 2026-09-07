@@ -99,6 +99,8 @@ export async function maybeRunGlobeAction(prompt, windowRef, injectedRunner = nu
 
 
   const slash = resolvePublicSlashTool(raw);
+  if (slash.ok && slash.googleLibrary) { const library=windowRef?.__godsEyeView?.googleApiLibrary; if (!library?.handleCommand) return { ok:false, error:'Google API Library unavailable', command:slash.command }; return library.handleCommand(slash.command, slash.request); }
+
   if (slash.ok && slash.weather) {
     let query = String(slash.request || '').replace(/[.?!]+$/, '').trim();
     if (!query) {

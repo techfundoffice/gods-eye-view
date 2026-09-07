@@ -66,6 +66,7 @@ import { isTransientCesiumWorkerImportError } from './cesiumWorkerRecovery.js';
 import { captureHermesViewContext, initHermesAgentCard } from './hermesAgentCard.js';
 import { initHermesBoxChat } from './hermesBoxChat.js';
 import { CLOUDY_HOME_EVENT } from './cloudyHomeLogo.js';
+import { createGoogleApiLibrary } from './googleApiLibrary.js';
 
 function publishCloudyHomeState(detail) {
   try {
@@ -751,6 +752,8 @@ async function init() {
       getRenderGovernorDiagnostics,
       requestRender: governorRequestRender,
     };
+    window.__godsEyeView.googleApiLibrary = createGoogleApiLibrary({ windowRef: window, documentRef: document });
+    window.__godsEyeView.googleApiLibrary.mount();
     window.__godsEyeView.voiceCommands = initGevVoiceCommands({ viewer, styleManager, dataManager, sceneDirector, annotations });
     window.__godsEyeView.nextchat = nextchat;
     nextchat?.attachVoice(window.__godsEyeView.voiceCommands);

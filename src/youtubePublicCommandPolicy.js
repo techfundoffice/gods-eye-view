@@ -1,3 +1,4 @@
+import { GOOGLE_API_CATALOG, GOOGLE_AUTOPILOT_COMMAND, normalizeGoogleLibrarySlash } from './googleApiLibrary.js';
 /**
  * Server-safe policy for commands originating in public YouTube chat.
  * This module deliberately has no browser, ADMIN, MCP, or runner imports.
@@ -195,6 +196,17 @@ export const PUBLIC_VIEW_PRESETS = deepFreeze({
 export const PUBLIC_COMMAND_REGISTRY = deepFreeze({
   '/help': { command: '/help', mode: 'help', description: 'List view commands', requiresText: false, enabled: true, tools: [] },
   '/weather': { command: '/weather', mode: 'weather', description: 'Fly to the Screenshot Player weather desk (radar on)', requiresText: false, enabled: true, tools: ['fly_to_location', 'toggle_layer'] },
+  '/google-map-tiles': { command: '/google-map-tiles', mode: 'google-library', description: 'Google map-tiles', requiresText: false, enabled: true, tools: [] },
+  '/google-places': { command: '/google-places', mode: 'google-library', description: 'Google places', requiresText: false, enabled: true, tools: [] },
+  '/google-geocoding': { command: '/google-geocoding', mode: 'google-library', description: 'Google geocoding', requiresText: false, enabled: true, tools: [] },
+  '/google-maps-elevation': { command: '/google-maps-elevation', mode: 'google-library', description: 'Google maps-elevation', requiresText: false, enabled: true, tools: [] },
+  '/google-maps-weather': { command: '/google-maps-weather', mode: 'google-library', description: 'Google maps-weather', requiresText: false, enabled: true, tools: [] },
+  '/google-solar': { command: '/google-solar', mode: 'google-library', description: 'Google solar', requiresText: false, enabled: true, tools: [] },
+  '/google-aerial-view': { command: '/google-aerial-view', mode: 'google-library', description: 'Google aerial-view', requiresText: false, enabled: true, tools: [] },
+  '/google-earth-engine': { command: '/google-earth-engine', mode: 'google-library', description: 'Google earth-engine', requiresText: false, enabled: true, tools: [] },
+  '/google-immersive': { command: '/google-immersive', mode: 'google-library', description: 'Google immersive', requiresText: false, enabled: true, tools: [] },
+  '/google-timezone': { command: '/google-timezone', mode: 'google-library', description: 'Google Time Zone', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-library': { command: '/autopilot-google-library', mode: 'google-library-autopilot', description: 'Cycle the Google API Library', requiresText: false, enabled: true, tools: [] },
   '/auto-pilot': { command: '/auto-pilot', mode: 'auto-pilot', description: 'Hermes flies the Earth (director loop)', requiresText: false, enabled: true, tools: [] },
   '/autopilot': { command: '/autopilot', mode: 'auto-pilot', description: 'Alias for /auto-pilot', requiresText: false, enabled: true, tools: [] },
   '/street-level': { command: '/street-level', mode: 'street-level', description: 'Close fly + Street View thumb', requiresText: false, enabled: true, tools: ['fly_to_location'] },
@@ -231,7 +243,7 @@ export function publicCommandLegend() {
 
 /** Pure leading-command parser. Unknown slash text is intentionally ordinary. */
 export function parsePublicCommand(value) {
-  const text = String(value ?? '').trim();
+  const text = normalizeGoogleLibrarySlash(String(value ?? '').trim());
   if (!text) return { recognized: false, command: null, mode: null, request: '', valid: false, reason: 'empty' };
   const token = text.match(/^(\S+)/)?.[1].toLowerCase() || '';
   const policy = PUBLIC_COMMAND_REGISTRY[token];
@@ -359,6 +371,7 @@ export function resolvePublicSlashTool(value) {
       reply: stop ? AUTO_PILOT_OFF_REPLY : AUTO_PILOT_ON_REPLY,
     };
   }
+  if (GOOGLE_API_CATALOG[Object.keys(GOOGLE_API_CATALOG).find(id => command === GOOGLE_API_CATALOG[id].slash)] || command === GOOGLE_AUTOPILOT_COMMAND) return { ok: true, command, mode, tool: null, googleLibrary: true, request, reply: `${command} · Google API Library` };
   if (command === '/weather') {
     const query = request.replace(/[.?!]+$/, '').trim();
     return {

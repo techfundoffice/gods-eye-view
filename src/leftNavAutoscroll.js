@@ -74,9 +74,9 @@ export function initLeftNavAutoscroll(doc = globalThis.document) {
       return;
     }
     const max = maxScrollTop(stack);
-    if (max <= 1) {
-      lastTs = ts;
-      raf = globalThis.requestAnimationFrame(tick);
+    // Keep the checkbox enabled, but do not animate a rail that cannot scroll.
+    if (stack.scrollHeight <= stack.clientHeight + 1 || max <= 1) {
+      stopLoop();
       return;
     }
     if (!lastTs) lastTs = ts;
@@ -151,11 +151,20 @@ export function initLeftNavAutoscroll(doc = globalThis.document) {
     /* ignore */
   }
 
+  const ResizeObserverCtor = globalThis.ResizeObserver;
+  const resizeObserver = ResizeObserverCtor
+    ? new ResizeObserverCtor(() => {
+      if (enabled && maxScrollTop(stack) > 1) startLoop();
+    })
+    : null;
+  resizeObserver?.observe(stack);
+
   syncFromCheckbox();
 
   return {
     stop() {
       stopLoop();
+      resizeObserver?.disconnect();
       if (resumeTimer) globalThis.clearTimeout(resumeTimer);
     },
   };
