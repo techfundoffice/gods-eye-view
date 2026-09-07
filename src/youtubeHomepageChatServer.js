@@ -102,12 +102,14 @@ function publicMessage(raw, videoId, now, { commandsEnabled = false } = {}) {
   });
   if (!normalized) return null;
   const authorDisplay = boundedText(normalized.author?.displayName, 80);
-  const authorHandle = boundedText(
+  const candidateHandle = boundedText(
     raw.authorHandle
     || (raw.author && typeof raw.author === 'object' ? raw.author.handle : '')
+    || raw.authorDetails?.authorHandle
     || (String(raw.authorDetails?.displayName || '').startsWith('@') ? raw.authorDetails.displayName : ''),
     80,
-  ) || (authorDisplay ? `@${authorDisplay.replace(/^@+/, '')}` : '');
+  );
+  const authorHandle = candidateHandle.startsWith('@') ? candidateHandle : '';
   const agentRequested = commandsEnabled;
   const channelId = boundedText(
     raw.channelId || raw.authorChannelId || raw.authorDetails?.channelId || normalized.author?.channelId,

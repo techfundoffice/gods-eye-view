@@ -14,13 +14,20 @@ const VIEW_CHOICE = /\b(?:downtown(?:\s+closer)?|closer|close(?:-?up)?|3d(?:\s+b
 const bounded = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 
 export function hostViewerIdentity(comment = {}, record = {}) {
-  const handle = bounded(comment.authorHandle || comment.author?.handle || record.authorHandle, 80);
+  const candidateHandle = bounded(comment.authorHandle || comment.author?.handle || record.authorHandle, 80);
+  const handle = candidateHandle.startsWith('@') ? candidateHandle : '';
   const name = bounded(comment.author?.displayName || comment.viewer || record.viewer, 80);
   const label = handle || name;
+  const channelId = bounded(
+    comment.authorChannelId || comment.channelId || comment.author?.channelId || record.authorChannelId,
+    120,
+  );
   return {
-    key: label.toLowerCase(),
-    handle: label,
+    key: channelId ? `channel:${channelId}` : label.toLowerCase(),
+    handle,
+    label,
     name: name || label,
+    channelId,
   };
 }
 
@@ -79,12 +86,13 @@ export function createHostSession({ now = Date.now } = {}) {
   }
 
   function open(identity, place, commandId) {
-    const handle = identity?.handle || identity?.name || 'Viewer';
+    const handle = identity?.label || identity?.handle || identity?.name || 'Viewer';
     const key = String(identity?.key || handle).toLowerCase();
     if (!key) return null;
     session = {
       key,
       handle,
+      isHandle: Boolean(identity?.handle),
       place: bounded(place, 80),
       commandId: bounded(commandId, 160),
       expiresAt: now() + HOST_FOLLOWUP_MS,

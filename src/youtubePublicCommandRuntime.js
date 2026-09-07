@@ -183,8 +183,13 @@ export function createYoutubePublicCommandRuntime({
     const register = (trainingActive) => coordinator.register({
         commentId,
         text: message?.text,
-        author: { displayName: message?.author, handle: message?.authorHandle },
+        author: {
+          displayName: message?.author,
+          handle: message?.authorHandle,
+          channelId: message?.channelId || message?.authorChannelId,
+        },
         authorHandle: message?.authorHandle,
+        authorChannelId: message?.channelId || message?.authorChannelId,
         isChatOwner: message?.isChatOwner === true,
         agentMode: message?.agentMode,
         deferAgent: message?.deferAgent === true || trainingActive,

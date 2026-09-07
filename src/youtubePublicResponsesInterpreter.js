@@ -95,6 +95,10 @@ function publicUserPayload(input, context = {}, perception = {}) {
   return JSON.stringify({
     comment: String(input.comment || '').slice(0, PUBLIC_COMMAND_LIMITS.commentText),
     viewer: String(input.viewer || '').slice(0, PUBLIC_COMMAND_LIMITS.viewerName),
+    authorHandle: String(input.authorHandle || '').slice(0, PUBLIC_COMMAND_LIMITS.viewerName),
+    authorChannelId: String(input.authorChannelId || '').slice(0, 120),
+    addressingLabel: String(input.addressingLabel || input.authorHandle || input.viewer || 'Viewer')
+      .slice(0, PUBLIC_COMMAND_LIMITS.viewerName),
     videoId: String(input.videoId || '').slice(0, 80),
     generation: Number(input.generation),
     mode: input.mode,

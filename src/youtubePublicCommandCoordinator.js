@@ -21,10 +21,20 @@ import {
 const bounded = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 
 function conversationIdFor(record) {
-  const identity = bounded(record?.authorHandle || record?.viewer || 'viewer', 160).toLowerCase();
+  const identity = bounded(record?.authorChannelId || record?.authorHandle || record?.viewer || 'viewer', 160).toLowerCase();
   return `gev-youtube-${createHash('sha256').update(identity).digest('hex').slice(0, 20)}`;
 }
 
+function addressingLabel(record) {
+  return bounded(record?.authorHandle || record?.viewer || 'Viewer', PUBLIC_COMMAND_LIMITS.viewerName) || 'Viewer';
+}
+
+function addressedReply(value, record, max = 1000) {
+  const text = bounded(value, max);
+  const label = addressingLabel(record);
+  if (!text || text.toLocaleLowerCase().includes(label.toLocaleLowerCase())) return text;
+  return bounded(`${label}, ${text}`, max);
+}
 
 function inferNavigateTool(comment) {
   const text = bounded(comment, PUBLIC_COMMAND_LIMITS.commentText);
@@ -62,6 +72,10 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
       generation: Number(binding?.generation), captureExecutorId: bounded(binding?.captureExecutorId, 160),
       viewer: bounded(comment?.author?.displayName, PUBLIC_COMMAND_LIMITS.viewerName),
       authorHandle: identity.handle,
+      authorChannelId: bounded(
+        comment?.authorChannelId || comment?.channelId || comment?.author?.channelId || identity.channelId,
+        120,
+      ),
       verifiedOwner: comment?.isChatOwner === true,
       comment: bounded(comment?.text, PUBLIC_COMMAND_LIMITS.commentText),
       command: parsed.command || 'viewer-request',
@@ -70,7 +84,7 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
       reason: valid ? (comment?.deferAgent === true && comment?.deferReason
         ? bounded(comment.deferReason, 160)
         : hold
-          ? `Queued until ${atHandle(active.handle)} replies (${HOST_FOLLOWUP_SECONDS}s window)`
+          ? `Queued until ${active.isHandle ? atHandle(active.handle) : active.handle} replies (${HOST_FOLLOWUP_SECONDS}s window)`
           : '')
         : (parsed.reason || 'Unknown public command mode'),
       holdUntil: hold ? active.expiresAt : 0,
@@ -83,7 +97,7 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
     if (comment?.deferAgent === true || hold) {
       return { recognized: true, queued: Boolean(hold), record: await ledger.get(record.id) };
     }
-    if (actionable) host.open(identity, host.current()?.place || identity.handle, record.id);
+    if (actionable) host.open(identity, host.current()?.place || identity.label, record.id);
     await ledger.compareAndSet(record.id, 'received', { state: 'interpreting' });
     return advance(record.id, binding);
   }
@@ -133,7 +147,7 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
       if (resolved.ok && !resolved.tool) {
         await ledger.compareAndSet(record.id, 'interpreting', {
           state: 'succeeded',
-          answer: bounded(resolved.reply || '', 1000),
+          answer: addressedReply(resolved.reply || '', record),
           remainingTurns: Math.max(0, (record.remainingTurns || 1) - 1),
         });
         if (host.isOwner(identity)) host.touch();
@@ -160,6 +174,9 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
     try {
       output = await interpret({
         mode: record.mode, comment: record.comment, viewer: record.viewer,
+        authorHandle: record.authorHandle,
+        authorChannelId: record.authorChannelId,
+        addressingLabel: addressingLabel(record),
         videoId: record.videoId, generation: record.generation, startedAt: now(),
         remainingTurns: record.remainingTurns,
         hostSession: host.current(),
@@ -186,7 +203,11 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
     if (!output?.ok) {
       await ledger.compareAndSet(record.id, 'interpreting', { state: 'rejected', reason: bounded(output?.reason, 160), remainingTurns: turns });
     } else if (output.kind === 'complete') {
-      await ledger.compareAndSet(record.id, 'interpreting', { state: 'succeeded', answer: bounded(output.text, 1000), remainingTurns: turns });
+      await ledger.compareAndSet(record.id, 'interpreting', {
+        state: 'succeeded',
+        answer: addressedReply(output.text, record),
+        remainingTurns: turns,
+      });
       if (host.isOwner(identity)) host.touch();
     } else {
       const checked = validatePublicToolCall(record.mode, output.call?.name, output.call?.arguments);

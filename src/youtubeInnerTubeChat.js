@@ -146,6 +146,7 @@ export function innerTubeRendererToDataApiItem(renderer, type = 'textMessageEven
     || renderer.authorName?.text
     || messageRunsToText(renderer.authorName)
     || '';
+  const authorHandle = authorName.startsWith('@') ? authorName : '';
   const eventType = renderer.purchaseAmountText ? 'superChatEvent' : type;
   return {
     id,
@@ -157,6 +158,7 @@ export function innerTubeRendererToDataApiItem(renderer, type = 'textMessageEven
     },
     authorDetails: {
       displayName: authorName,
+      ...(authorHandle ? { authorHandle } : {}),
       channelId: String(renderer.authorExternalChannelId || '').trim(),
       profileImageUrl: String(renderer.authorPhoto?.thumbnails?.at?.(-1)?.url || renderer.authorPhoto?.thumbnails?.[0]?.url || '').trim(),
       isChatModerator: moderator,

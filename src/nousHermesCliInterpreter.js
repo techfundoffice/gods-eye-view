@@ -93,7 +93,7 @@ export function gevCapabilityList(toolDefinitions = []) {
 }
 
 export function buildHermesChatPrompt(input = {}, toolDefinitions = []) {
-  const viewer = String(input.viewer || input.authorHandle || 'viewer').trim() || 'viewer';
+  const viewer = String(input.addressingLabel || input.authorHandle || input.viewer || 'viewer').trim() || 'viewer';
   const comment = String(input.comment || '').trim();
   const live = assembleLiveViewContext(input.viewContext, { model: input.model });
   const view = live.ok ? JSON.stringify(live.context) : '{}';

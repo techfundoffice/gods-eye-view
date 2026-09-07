@@ -117,6 +117,26 @@ test('watch-page bootstrap extracts WEB client options and rejects replay/consen
   );
 });
 
+test('InnerTube preserves a real at-handle without inventing one from a display name', () => {
+  const withHandle = innerTubeRendererToDataApiItem({
+    id: 'handle-message',
+    timestampUsec: '1756540800000000',
+    authorName: { simpleText: '@realviewer' },
+    authorExternalChannelId: 'UC-REAL',
+    message: { runs: [{ text: 'hello' }] },
+  });
+  const displayOnly = innerTubeRendererToDataApiItem({
+    id: 'display-message',
+    timestampUsec: '1756540800000000',
+    authorName: { simpleText: 'Display Name' },
+    authorExternalChannelId: 'UC-DISPLAY',
+    message: { runs: [{ text: 'hello' }] },
+  });
+  assert.equal(withHandle.authorDetails.authorHandle, '@realviewer');
+  assert.equal(withHandle.authorDetails.channelId, 'UC-REAL');
+  assert.equal('authorHandle' in displayOnly.authorDetails, false);
+});
+
 test('message runs flatten text and emoji shortcuts', () => {
   assert.equal(messageRunsToText({ runs: [{ text: 'Hi ' }, { emoji: { shortcuts: [':wave:'] } }] }), 'Hi :wave:');
   assert.equal(messageRunsToText({ simpleText: 'plain' }), 'plain');

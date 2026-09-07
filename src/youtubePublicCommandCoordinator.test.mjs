@@ -74,6 +74,80 @@ test('safe natural-language view requests can start the execute agent mode', asy
   assert.equal(result.record.validatedTool.name, 'fly_to_location');
 });
 
+test('final replies use a real handle and preserve immutable channel identity', async () => {
+  const ledger = createInMemoryPublicCommandLedger();
+  let received;
+  const coordinator = createYoutubePublicCommandCoordinator({
+    ledger,
+    interpret: async (input) => {
+      received = input;
+      return { ok: true, kind: 'complete', text: 'I can help with that.' };
+    },
+  });
+  const result = await coordinator.register({
+    commentId: 'address-1',
+    text: 'hello cloudy',
+    author: {
+      displayName: 'Marcus Management',
+      handle: '@marcusmanagementservices488',
+      channelId: 'UC-IMMUTABLE',
+    },
+    authorHandle: '@marcusmanagementservices488',
+    authorChannelId: 'UC-IMMUTABLE',
+    agentMode: 'execute',
+  }, binding);
+  assert.equal(received.addressingLabel, '@marcusmanagementservices488');
+  assert.equal(received.authorChannelId, 'UC-IMMUTABLE');
+  assert.equal(result.record.answer, '@marcusmanagementservices488, I can help with that.');
+  assert.match(received.conversationId, /^gev-youtube-/);
+});
+
+test('display-name fallback is honest and never fabricates an at-handle', async () => {
+  const ledger = createInMemoryPublicCommandLedger();
+  let received;
+  const coordinator = createYoutubePublicCommandCoordinator({
+    ledger,
+    interpret: async (input) => {
+      received = input;
+      return { ok: true, kind: 'complete', text: 'Hello.' };
+    },
+  });
+  const result = await coordinator.register({
+    commentId: 'address-2',
+    text: 'hello cloudy',
+    author: { displayName: 'Jane Doe', channelId: 'UC-JANE' },
+    authorChannelId: 'UC-JANE',
+    agentMode: 'execute',
+  }, binding);
+  assert.equal(received.authorHandle, '');
+  assert.equal(received.addressingLabel, 'Jane Doe');
+  assert.equal(result.record.answer, 'Jane Doe, Hello.');
+  assert.doesNotMatch(result.record.answer, /@Jane Doe/);
+});
+
+test('matching display names keep separate conversations through channel ids', async () => {
+  const ledger = createInMemoryPublicCommandLedger();
+  const conversations = [];
+  const coordinator = createYoutubePublicCommandCoordinator({
+    ledger,
+    interpret: async (input) => {
+      conversations.push(input.conversationId);
+      return { ok: true, kind: 'complete', text: 'Hello.' };
+    },
+  });
+  for (const [commentId, channelId] of [['same-name-1', 'UC-ONE'], ['same-name-2', 'UC-TWO']]) {
+    await coordinator.register({
+      commentId,
+      text: 'hello cloudy',
+      author: { displayName: 'Alex', channelId },
+      authorChannelId: channelId,
+      agentMode: 'execute',
+    }, binding);
+  }
+  assert.equal(conversations.length, 2);
+  assert.notEqual(conversations[0], conversations[1]);
+});
+
 test('coordinator revalidates model calls and mode violations become rejected', async () => {
   const ledger = createInMemoryPublicCommandLedger();
   const coordinator = createYoutubePublicCommandCoordinator({
