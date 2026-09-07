@@ -38,6 +38,31 @@ export const HERMES_GROK_MODELS = Object.freeze([
   'x-ai/grok-4',
 ]);
 
+const RECOVERABLE_HERMES_FAILURES = new Set([
+  'authentication',
+  'provider',
+  'timeout',
+  'transport',
+  'process',
+  'unconfigured',
+  'invalid-output',
+  'invalid-json',
+  'invalid',
+]);
+
+function hermesFailureText(value, depth = 0) {
+  if (value == null || depth > 4) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (typeof value !== 'object') return '';
+  for (const key of ['message', 'reason', 'error', 'detail']) {
+    const nested = hermesFailureText(value[key], depth + 1);
+    if (nested) return nested;
+  }
+  try { return JSON.stringify(value); }
+  catch { return ''; }
+}
+
 function defaultSettingsPath() {
   return path.join(process.cwd(), '.local/hermes-harness.json');
 }
@@ -296,14 +321,20 @@ export function createHermesHarnessController({
     if (active === HERMES_HARNESS_ID && typeof hermesInterpret === 'function') {
       try {
         const output = await hermesInterpret(input, opts);
-        const providerText = String(output?.text || output?.reason || output?.error || '');
+        const providerText = hermesFailureText(output);
         if (/\bHTTP\s*401\b[\s\S]*\bUser not found\b/i.test(providerText)) {
           fallbackReason = 'Hermes upstream identity failed; this turn used the safe OpenRouter fallback';
           return openrouterInterpret(input, opts);
         }
+        if (output?.ok === false && RECOVERABLE_HERMES_FAILURES.has(String(output.kind || ''))) {
+          fallbackReason = redactSecrets(
+            `Hermes ${output.kind || 'provider'} failed; this turn used the safe OpenRouter fallback`,
+          );
+          return openrouterInterpret(input, opts);
+        }
         return output;
       } catch (error) {
-        lastError = redactSecrets(error?.message || 'Hermes failed');
+        lastError = redactSecrets(hermesFailureText(error) || 'Hermes failed');
         if (Number(error?.status || error?.code) === 401
           || /\bHTTP\s*401\b[\s\S]*\bUser not found\b/i.test(lastError)) {
           fallbackReason = 'Hermes upstream identity failed; this turn used the safe OpenRouter fallback';

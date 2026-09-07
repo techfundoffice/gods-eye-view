@@ -8,7 +8,10 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { validatePublicToolCall } from './youtubePublicCommandPolicy.js';
+import {
+  PUBLIC_COMMAND_LIMITS,
+  validatePublicToolCall,
+} from './youtubePublicCommandPolicy.js';
 import { assembleLiveViewContext } from './liveViewContext.js';
 
 export const HERMES_RUNTIME_VERSION = '0.21.0';
@@ -40,6 +43,20 @@ export function parseHermesCliOutput(stdout, mode = 'execute') {
   if (jsonText) {
     try {
       const parsed = JSON.parse(jsonText);
+      if (parsed?.error) {
+        const reason = typeof parsed.error === 'string'
+          ? parsed.error
+          : String(parsed.error.message || parsed.error.reason || JSON.stringify(parsed.error));
+        const status = Number(parsed.status || parsed.code || parsed.error.status || parsed.error.code) || 0;
+        return {
+          ok: false,
+          kind: status === 401 || /\b401\b[\s\S]*\bUser not found\b/i.test(reason)
+            ? 'authentication'
+            : 'provider',
+          reason: reason.slice(0, 1000),
+          ...(status ? { status } : {}),
+        };
+      }
       const first = Array.isArray(parsed.tools) && parsed.tools[0] ? parsed.tools[0] : parsed;
       const name = first.tool || first.name || first.function || parsed.tool || parsed.name || '';
       const args = first.arguments || first.args || first.parameters || parsed.arguments || parsed.args || {};
@@ -145,7 +162,7 @@ export function createNousHermesCliInterpreter({
   model = process.env.HERMES_MODEL || 'x-ai/grok-4.6',
   provider = 'openrouter',
   spawnImpl = spawn,
-  timeoutMs = 0,
+  timeoutMs = PUBLIC_COMMAND_LIMITS.modelTurnMs,
   env = process.env,
   toolDefinitions = [],
 } = {}) {

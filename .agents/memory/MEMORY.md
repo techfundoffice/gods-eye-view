@@ -16,3 +16,4 @@
 - [Hermes WebUI coexistence](hermes-webui-coexistence.md) — reuse the pinned Agent install, but coordinate WebUI turns outside the YouTube-only admission gate.
 - [Vite build completion](vite-build-completion.md) — a successful production bundle may print completion yet keep the process open on a lingering handle.
 - [Live-chat reply scoping](live-chat-reply-scoping.md) — durable YouTube replies must remain bound to their originating broadcast; never flush legacy rows into a later live.
+- [Hermes viewer-turn failure budget](hermes-viewer-turn-failure-budget.md) — unwrap structured provider errors and bound primary/fallback turns so Cloudy never remains on WORKING.

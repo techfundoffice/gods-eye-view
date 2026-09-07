@@ -102,6 +102,32 @@ test('a Hermes upstream identity 401 falls back for that turn without changing t
   assert.equal(controller.status().preferred, HERMES_HARNESS_ID);
 });
 
+test('a structured Hermes provider failure uses the safe fallback instead of leaving the turn working', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hermes-structured-'));
+  const fakeCli = path.join(dir, 'hermes');
+  await fs.writeFile(fakeCli, '#!/bin/sh\n', { mode: 0o755 });
+  const controller = createHermesHarnessController({
+    hermesCommand: fakeCli,
+    settingsPath: path.join(dir, 'settings.json'),
+    skillPath: path.join(process.cwd(), 'skills/gods-eye-view/SKILL.md'),
+    hermesInterpreterFactory: () => async () => ({
+      ok: false,
+      kind: 'authentication',
+      reason: { error: { message: 'User not found.', code: 401 } },
+    }),
+    openrouterInterpret: async () => ({
+      ok: true,
+      kind: 'complete',
+      text: 'Cloudy completed the fallback turn.',
+    }),
+  });
+  await controller.connectMcpServer(mcpServer());
+  await controller.startHermes();
+  const result = await controller.interpret({ comment: 'hello' });
+  assert.equal(result.text, 'Cloudy completed the fallback turn.');
+  assert.match(controller.status().fallbackReason, /safe OpenRouter fallback/i);
+});
+
 test('MCP discovery uses the live server and excludes privileged and disabled tools', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hermes-mcp-'));
   const controller = createHermesHarnessController({

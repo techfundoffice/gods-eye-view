@@ -49,7 +49,15 @@ test('oneshot spawn uses the real hermes chat CLI', async () => {
   assert.match(buildHermesChatPrompt({ comment: 'navigate to tokyo', viewer: '@ada' }), /tokyo/i);
 });
 
-test('Hermes has no default wall-clock timeout and receives the configured provider environment', async () => {
+test('Hermes structured provider errors remain machine-readable', () => {
+  const out = parseHermesCliOutput('{"error":{"message":"User not found.","code":401}}');
+  assert.equal(out.ok, false);
+  assert.equal(out.kind, 'authentication');
+  assert.equal(out.status, 401);
+  assert.match(out.reason, /User not found/);
+});
+
+test('Hermes uses a bounded turn timeout and receives the configured provider environment', async () => {
   let seenOptions;
   let killed = false;
   const spawnImpl = (_command, _args, options) => {
@@ -73,6 +81,26 @@ test('Hermes has no default wall-clock timeout and receives the configured provi
   assert.equal(out.ok, true);
   assert.equal(killed, false);
   assert.equal(seenOptions.env.OPENROUTER_API_KEY, 'test-only');
+});
+
+test('Hermes kills a turn that exceeds its configured budget', async () => {
+  let killed = false;
+  const spawnImpl = () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => { killed = true; };
+    return child;
+  };
+  const interpret = createNousHermesCliInterpreter({
+    bin: process.execPath,
+    spawnImpl,
+    timeoutMs: 5,
+  });
+  const out = await interpret({ comment: 'wait forever', viewer: '@ada' });
+  assert.equal(out.ok, false);
+  assert.equal(out.kind, 'timeout');
+  assert.equal(killed, true);
 });
 
 test('Hermes CLI explicitly rejects multiple visual inputs instead of dropping them', async () => {

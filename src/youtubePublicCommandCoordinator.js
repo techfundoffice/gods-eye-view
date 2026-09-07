@@ -18,6 +18,17 @@ import {
 
 const bounded = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 
+function failureReason(value, fallback = 'Interpreter failed') {
+  if (value == null) return fallback;
+  if (typeof value === 'string') return bounded(value, 160) || fallback;
+  if (typeof value !== 'object') return bounded(value, 160) || fallback;
+  for (const key of ['message', 'reason', 'error', 'detail']) {
+    if (value[key] != null) return failureReason(value[key], fallback);
+  }
+  try { return bounded(JSON.stringify(value), 160) || fallback; }
+  catch { return fallback; }
+}
+
 function conversationIdFor(record) {
   const identity = bounded(record?.authorChannelId || record?.authorHandle || record?.viewer || 'viewer', 160).toLowerCase();
   return `gev-youtube-${createHash('sha256').update(identity).digest('hex').slice(0, 20)}`;
@@ -184,12 +195,19 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
         });
         return { ok: false, reason: 'rate-limited' };
       }
-      await ledger.compareAndSet(record.id, 'interpreting', { state: 'failed', reason: bounded(error?.message || 'Interpreter failed', 160) });
+      await ledger.compareAndSet(record.id, 'interpreting', {
+        state: 'failed',
+        reason: failureReason(error),
+      });
       return { ok: false, reason: 'interpreter' };
     }
     const turns = record.remainingTurns - 1;
     if (!output?.ok) {
-      await ledger.compareAndSet(record.id, 'interpreting', { state: 'rejected', reason: bounded(output?.reason, 160), remainingTurns: turns });
+      await ledger.compareAndSet(record.id, 'interpreting', {
+        state: 'rejected',
+        reason: failureReason(output, 'Interpreter rejected the comment'),
+        remainingTurns: turns,
+      });
     } else if (output.kind === 'complete') {
       const answer = record.command === '/help'
         ? bounded(output.text, 1000)
