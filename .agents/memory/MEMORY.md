@@ -15,3 +15,4 @@
 - [Hermes training priority](hermes-training-priority.md) — finish an active bounded training task before releasing immediately queued viewer comments.
 - [Hermes WebUI coexistence](hermes-webui-coexistence.md) — reuse the pinned Agent install, but coordinate WebUI turns outside the YouTube-only admission gate.
 - [Vite build completion](vite-build-completion.md) — a successful production bundle may print completion yet keep the process open on a lingering handle.
+- [Live-chat reply scoping](live-chat-reply-scoping.md) — durable YouTube replies must remain bound to their originating broadcast; never flush legacy rows into a later live.

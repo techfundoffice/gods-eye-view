@@ -55,6 +55,32 @@ test('executor middleware only authorizes exact loopback connections and rejects
   }
 });
 
+test('verified YouTube owner identity questions receive a deterministic Cloudy answer', async () => {
+  const ledger = createInMemoryPublicCommandLedger();
+  let modelCalls = 0;
+  const runtime = createYoutubePublicCommandRuntime({
+    ledger,
+    interpret: async () => {
+      modelCalls += 1;
+      return { ok: true, kind: 'complete', text: 'wrong' };
+    },
+  });
+  await runtime.rotateExecutor();
+  const binding = { commandsEnabled: true, videoId: 'video', generation: 1 };
+  await runtime.registerMessage({
+    id: 'owner-question',
+    text: 'hi cloudy do u know who i am???',
+    author: '@cloudcomputerai',
+    authorHandle: '@cloudcomputerai',
+    isChatOwner: true,
+    agentMode: 'execute',
+  }, binding);
+  const [record] = await ledger.list();
+  assert.equal(record.state, 'succeeded');
+  assert.equal(record.answer, "You're Marcus, using the verified @cloudcomputerai ADMIN account.");
+  assert.equal(modelCalls, 0);
+});
+
 test('executor lease is redeemed only once by compare-and-set', async () => {
   const ledger = createInMemoryPublicCommandLedger();
   const runtime = createYoutubePublicCommandRuntime({

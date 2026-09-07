@@ -76,6 +76,32 @@ test('Hermes starts on Grok only through the real CLI path', async () => {
   controller.stopHermes();
 });
 
+test('a Hermes upstream identity 401 falls back for that turn without changing the preferred harness', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hermes-401-'));
+  const fakeCli = path.join(dir, 'hermes');
+  await fs.writeFile(fakeCli, '#!/bin/sh\n', { mode: 0o755 });
+  const controller = createHermesHarnessController({
+    hermesCommand: fakeCli,
+    settingsPath: path.join(dir, 'settings.json'),
+    skillPath: path.join(process.cwd(), 'skills/gods-eye-view/SKILL.md'),
+    hermesInterpreterFactory: () => async () => ({
+      ok: true,
+      kind: 'complete',
+      text: 'HTTP 401: User not found.',
+    }),
+    openrouterInterpret: async () => ({
+      ok: true,
+      kind: 'complete',
+      text: 'Cloudy fallback answer',
+    }),
+  });
+  await controller.connectMcpServer(mcpServer());
+  await controller.startHermes();
+  const result = await controller.interpret({ comment: 'hello' });
+  assert.equal(result.text, 'Cloudy fallback answer');
+  assert.equal(controller.status().preferred, HERMES_HARNESS_ID);
+});
+
 test('MCP discovery uses the live server and excludes privileged and disabled tools', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hermes-mcp-'));
   const controller = createHermesHarnessController({

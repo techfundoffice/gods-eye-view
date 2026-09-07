@@ -67,6 +67,7 @@ import { createHermesTrainingViewerGate } from './src/hermesTrainingViewerGate.j
 import { createYoutubeLiveChatPoster } from './src/hermesYoutubeReply.js';
 import { createOwnerLiveChatQueue } from './src/ownerLiveChatQueue.js';
 import { createYoutubeOwnerCommandConsole } from './src/youtubeOwnerCommandConsole.js';
+import { createReplitYoutubeApiCaller } from './src/replitYoutubeConnector.js';
 import { createLiveCommentIngestWorker } from './src/youtubeLiveCommentIngest.js';
 import { createLiveStreamController } from './src/liveStream.js';
 import { createLiveSessionController } from './src/liveSession.js';
@@ -7744,20 +7745,21 @@ export function youtubeProxy({
   });
   const commentIngest = liveCommentIngest || sharedLiveCommentIngest();
   const commandRuntime = sharedPublicCommandRuntime();
+  const connectorYoutubeCall = createReplitYoutubeApiCaller();
   async function getOwnerCall() {
     const authorization = await oauth.findWritableAuthorization();
-    if (!authorization) return null;
-    return createYoutubeApiCaller(oauth.proxy, authorization);
+    if (authorization) {
+      return {
+        call: createYoutubeApiCaller(oauth.proxy, authorization),
+        ownerKey: `app-oauth:${authorization.sessionId || 'owner'}`,
+      };
+    }
+    return { call: connectorYoutubeCall, ownerKey: 'replit-youtube-connector' };
   }
   const ownerLiveChatPoster = createYoutubeLiveChatPoster({
     call: async (_method, params, body) => {
-      const authorization = await oauth.findWritableAuthorization();
-      if (!authorization) {
-        const error = new Error('YouTube write is not authorized');
-        error.status = 401;
-        throw error;
-      }
-      return youtubeCall(createYoutubeApiCaller(oauth.proxy, authorization), 'liveChatMessages', {
+      const resolved = await getOwnerCall();
+      return youtubeCall(resolved.call, 'liveChatMessages', {
         method: 'POST',
         params,
         body,

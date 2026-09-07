@@ -185,6 +185,7 @@ export function createYoutubePublicCommandRuntime({
         text: message?.text,
         author: { displayName: message?.author, handle: message?.authorHandle },
         authorHandle: message?.authorHandle,
+        isChatOwner: message?.isChatOwner === true,
         agentMode: message?.agentMode,
         deferAgent: message?.deferAgent === true || trainingActive,
         deferReason: trainingActive

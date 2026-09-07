@@ -79,6 +79,7 @@ export function createHermesHarnessController({
   hermesCommand = resolveHermesBin(process.env.HERMES_BIN),
   hermesModel = process.env.HERMES_MODEL || HERMES_GROK_MODEL,
   isFunctionEnabled = isGevFunctionEnabled,
+  hermesInterpreterFactory = createNousHermesCliInterpreter,
 } = {}) {
   let preferred = HERMES_HARNESS_ID;
   let model = hermesModel;
@@ -232,7 +233,7 @@ export function createHermesHarnessController({
     const bin = resolveHermesBin(hermesCommand);
     if (bin) {
       const apiKey = openRouterApiKey();
-      hermesInterpret = createNousHermesCliInterpreter({
+      hermesInterpret = hermesInterpreterFactory({
         bin,
         model,
         env: {
@@ -294,9 +295,20 @@ export function createHermesHarnessController({
     refreshEnabledTools();
     if (active === HERMES_HARNESS_ID && typeof hermesInterpret === 'function') {
       try {
-        return await hermesInterpret(input, opts);
+        const output = await hermesInterpret(input, opts);
+        const providerText = String(output?.text || output?.reason || output?.error || '');
+        if (/\bHTTP\s*401\b[\s\S]*\bUser not found\b/i.test(providerText)) {
+          fallbackReason = 'Hermes upstream identity failed; this turn used the safe OpenRouter fallback';
+          return openrouterInterpret(input, opts);
+        }
+        return output;
       } catch (error) {
         lastError = redactSecrets(error?.message || 'Hermes failed');
+        if (Number(error?.status || error?.code) === 401
+          || /\bHTTP\s*401\b[\s\S]*\bUser not found\b/i.test(lastError)) {
+          fallbackReason = 'Hermes upstream identity failed; this turn used the safe OpenRouter fallback';
+          return openrouterInterpret(input, opts);
+        }
         fallbackReason = lastError;
         throw Object.assign(new Error(lastError), { kind: 'hermes-unavailable' });
       }

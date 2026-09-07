@@ -62,6 +62,7 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
       generation: Number(binding?.generation), captureExecutorId: bounded(binding?.captureExecutorId, 160),
       viewer: bounded(comment?.author?.displayName, PUBLIC_COMMAND_LIMITS.viewerName),
       authorHandle: identity.handle,
+      verifiedOwner: comment?.isChatOwner === true,
       comment: bounded(comment?.text, PUBLIC_COMMAND_LIMITS.commentText),
       command: parsed.command || 'viewer-request',
       mode: parsed.mode || overrideMode,
@@ -115,6 +116,17 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
       record = await ledger.get(record.id);
     }
     const identity = hostViewerIdentity({}, record);
+    if (!continuation
+      && record.verifiedOwner === true
+      && /\b(?:do\s+(?:you|u)\s+know\s+who\s+i\s+am|who\s+am\s+i)\b/i.test(record.comment)) {
+      await ledger.compareAndSet(record.id, 'interpreting', {
+        state: 'succeeded',
+        answer: "You're Marcus, using the verified @cloudcomputerai ADMIN account.",
+        remainingTurns: Math.max(0, (record.remainingTurns || 1) - 1),
+      });
+      if (host.isOwner(identity)) host.touch();
+      return { ok: true, record: await ledger.get(record.id) };
+    }
     // Deterministic left-nav / desk slashes skip the model.
     if (!continuation) {
       const resolved = resolvePublicSlashTool(record.comment);

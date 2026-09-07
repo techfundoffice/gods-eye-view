@@ -83,11 +83,14 @@ export function createOwnerLiveChatQueue({
   let status = enabled ? 'ready' : 'off';
   let sequence = 0;
   let delivered = new Set();
+  let discarded = 0;
 
   if (filePath) {
     try {
       const stored = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      rows = Array.isArray(stored?.rows) ? stored.rows.filter((row) => row?.id && row?.text) : [];
+      const storedRows = Array.isArray(stored?.rows) ? stored.rows.filter((row) => row?.id && row?.text) : [];
+      rows = storedRows.filter((row) => row?.videoId);
+      discarded = Math.max(0, Number(stored?.discarded) || 0) + (storedRows.length - rows.length);
       delivered = new Set(Array.isArray(stored?.delivered) ? stored.delivered.slice(-2_000) : []);
       lastError = bounded(stored?.lastError, 240);
       lastPostedAt = Math.max(0, Number(stored?.lastPostedAt) || 0);
@@ -101,15 +104,18 @@ export function createOwnerLiveChatQueue({
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     const temporary = `${filePath}.tmp`;
     fs.writeFileSync(temporary, `${JSON.stringify({
-      version: 1,
+      version: 2,
       rows,
       delivered: [...delivered].slice(-2_000),
+      discarded,
       lastError,
       lastPostedAt,
     }, null, 2)}\n`, { mode: 0o600 });
     fs.chmodSync(temporary, 0o600);
     fs.renameSync(temporary, filePath);
   }
+
+  if (discarded > 0) persist();
 
   function binding() {
     try { return bindingProvider?.() || {}; } catch { return {}; }
@@ -131,6 +137,7 @@ export function createOwnerLiveChatQueue({
       status,
       enabled: Boolean(enabled),
       queued: rows.length,
+      discarded,
       lastError,
       lastPostedAt,
       liveChatId: liveBinding().liveChatId,
@@ -173,6 +180,17 @@ export function createOwnerLiveChatQueue({
     posting = true;
     status = 'posting';
     const row = rows[0];
+    if (row.videoId !== target.videoId) {
+      rows.shift();
+      delivered.add(row.id);
+      discarded += 1;
+      lastError = 'Discarded a queued reply from an older broadcast';
+      status = 'stale';
+      persist();
+      posting = false;
+      if (rows.length) schedule(0);
+      return snapshot();
+    }
     try {
       const result = await currentPoster.post({
         commandId: `${row.id}-${row.index}`,
@@ -225,9 +243,19 @@ export function createOwnerLiveChatQueue({
       return { ok: true, status: 'duplicate', queued: rows.length, id: stableId };
     }
     const id = stableId || `cloudy-${now()}-${sequence++}`;
-    chunks.forEach((chunk, index) => rows.push({ id, index, text: chunk, source: bounded(source, 80) }));
-    persist();
     const target = liveBinding();
+    if (!target.videoId) {
+      status = 'no-live';
+      return { ok: false, status, queued: rows.length };
+    }
+    chunks.forEach((chunk, index) => rows.push({
+      id,
+      index,
+      text: chunk,
+      source: bounded(source, 80),
+      videoId: target.videoId,
+    }));
+    persist();
     status = target.commandsEnabled && target.videoId && target.liveChatId ? 'ready' : 'no-live';
     schedule(Math.max(0, lastPostAt + pacing - now()));
     return { ok: true, status, queued: rows.length, id };
@@ -235,11 +263,13 @@ export function createOwnerLiveChatQueue({
 
   function setPoster(next) {
     currentPoster = next || null;
+    schedule(0);
     return snapshot();
   }
 
   function setBindingProvider(next) {
     bindingProvider = typeof next === 'function' ? next : () => ({});
+    schedule(0);
     return snapshot();
   }
 

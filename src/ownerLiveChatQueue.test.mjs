@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -67,4 +67,31 @@ test('owner live chat persists pending rows and never retries an ambiguous deliv
   assert.equal(restarted.snapshot().queued, 0);
   assert.equal(restarted.enqueue({ text: 'durable reply', messageId: 'reply-1' }).status, 'duplicate');
   restarted.stop();
+});
+
+test('legacy unbound replies are quarantined instead of posted to a later live chat', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-queue-legacy-'));
+  t.after(() => rm(dir, { recursive: true }));
+  const filePath = path.join(dir, 'queue.json');
+  await writeFile(filePath, JSON.stringify({
+    version: 1,
+    rows: [{ id: 'old', index: 0, text: 'HTTP 401: User not found.' }],
+    delivered: [],
+  }));
+  let posts = 0;
+  const queue = createOwnerLiveChatQueue({
+    filePath,
+    rateMs: 1_000,
+    getBinding: () => ({
+      commandsEnabled: true,
+      videoId: 'NEW-VIDEO',
+      liveChatId: 'NEW-CHAT',
+    }),
+    poster: { post: async () => { posts += 1; return { ok: true }; } },
+  });
+  await queue.pump();
+  assert.equal(posts, 0);
+  assert.equal(queue.snapshot().queued, 0);
+  assert.equal(queue.snapshot().discarded, 1);
+  queue.stop();
 });
