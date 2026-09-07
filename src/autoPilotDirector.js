@@ -1230,11 +1230,28 @@ export function createAutoPilotDirector(options = {}) {
             }
           }
           currentStop = plan.city ? { ...plan.city } : null;
-          const locked = await runEpisode(gen, plan);
-          if (!alive(gen)) break;
-          heartbeatLeader();
-          if (locked) recordVisit(plan);
-          episode += 1;
+          // GEV_AP_EPISODE_BUDGET_V1: never let one hop freeze the show forever.
+          // On timeout, bump generation so the hung runEpisode sees !alive and dies,
+          // then relaunch a fresh loop (finally will not clear running).
+          {
+            const raced = await withTimeout(Promise.resolve().then(() => runEpisode(gen, plan)), 300000, "runEpisode");
+            if (!alive(gen)) break;
+            if (raced && raced.timedOut) {
+              // GEV_AP_TIMEOUT_RECORD_VISIT_V1: still stamp the planned city so stall age
+              // and garnish coverage advance even when runEpisode soft-locks.
+              try { bubble("Soft orbit — hop budget exceeded."); } catch { /* ignore */ }
+              try { if (plan) recordVisit(plan); } catch { /* ignore */ }
+              episode += 1;
+              generation += 1;
+              const nextGen = generation;
+              heartbeatLeader();
+              loopPromise = loop(nextGen);
+              break;
+            }
+            heartbeatLeader();
+            if (raced) recordVisit(plan);
+            episode += 1;
+          }
         } catch (err) {
           // One bad hop must not end the live show.
           if (!alive(gen)) break;
@@ -1342,7 +1359,48 @@ export function createAutoPilotDirector(options = {}) {
     return { ok: true, city, queueLength: weatherQueue.length };
   };
 
-  // Sess watchdog (GEV_AP_LEADER_HEARTBEAT_V1): HMR remount or ghost leader
+  
+  // GEV_AP_STALL_RESTART_V1 + GEV_AP_STALL_GEN_ANCHOR_V1:
+  // running=true can hide a hung runEpisode (start no-ops). If no NEW_VISIT for
+  // STALL_MS, bump generation and relaunch. Stall age is anchored to the current
+  // generation start so hydrated pre-restart visitLog cannot instantly thrash gen.
+  try {
+    const STALL_MS = 480000; // ~8 min — live beat is ~4–5m; only unstick true hangs
+    let lastStallAt = 0;
+    let stallGen = generation;
+    let stallAnchorAt = Date.now();
+    globalThis.setInterval?.(() => {
+      try {
+        if (!running) return;
+        if (globalThis.window?.sessionStorage?.getItem?.("gev:auto-pilot") !== "on") return;
+        if (readLeader()?.tabId && readLeader().tabId !== tabId) return;
+        const now = Date.now();
+        if (stallGen !== generation) {
+          stallGen = generation;
+          stallAnchorAt = now;
+          return;
+        }
+        if (lastStallAt && now - lastStallAt < STALL_MS) return;
+        const last = visitLog[visitLog.length - 1];
+        const visitAt = last?.at != null ? Number(last.at) : 0;
+        const progressAt = Math.max(visitAt, stallAnchorAt);
+        const age = now - progressAt;
+        if (!Number.isFinite(age) || age < STALL_MS) return;
+        lastStallAt = now;
+        try {
+          bubble("Soft orbit — unsticking a long hop.");
+        } catch { /* ignore */ }
+        generation += 1;
+        stallGen = generation;
+        stallAnchorAt = Date.now();
+        const gen = generation;
+        heartbeatLeader();
+        loopPromise = loop(gen);
+      } catch { /* ignore */ }
+    }, 30000);
+  } catch { /* ignore */ }
+
+// Sess watchdog (GEV_AP_LEADER_HEARTBEAT_V1): HMR remount or ghost leader
   // can leave gev:auto-pilot=on with running=false. Reclaim after lease ages.
   try {
     globalThis.setInterval?.(() => {

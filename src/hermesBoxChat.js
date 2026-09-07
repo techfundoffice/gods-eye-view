@@ -1498,7 +1498,15 @@ export function initHermesBoxChat({
     );
 
     const populateSkillsSelect = () => {
-      // Default shown above /skills: /weather (Screenshot Player desk), then /auto-pilot
+      // Default: /autopilot (matches live Auto-Pilot Director), then /weather, then Google Autopilot group.
+      const autoOpt = documentRef.createElement('option');
+      autoOpt.value = '/autopilot';
+      autoOpt.textContent = '/autopilot';
+      autoOpt.title = PUBLIC_COMMAND_REGISTRY['/autopilot']?.description || PUBLIC_COMMAND_REGISTRY['/auto-pilot']?.description || 'Auto-pilot orbit';
+      autoOpt.dataset.requiresText = '0';
+      autoOpt.dataset.mode = 'auto-pilot';
+      autoOpt.selected = true;
+
       const weatherOpt = documentRef.createElement('option');
       weatherOpt.value = '/weather';
       weatherOpt.textContent = '/weather';
@@ -1506,24 +1514,48 @@ export function initHermesBoxChat({
       weatherOpt.dataset.requiresText = '0';
       weatherOpt.dataset.mode = 'weather';
 
-      const autoOpt = documentRef.createElement('option');
-      autoOpt.value = '/auto-pilot';
-      autoOpt.textContent = '/auto-pilot';
-      autoOpt.title = PUBLIC_COMMAND_REGISTRY['/auto-pilot']?.description || 'Auto-pilot orbit';
-      autoOpt.dataset.requiresText = '0';
-      autoOpt.dataset.mode = 'navigate';
-
       const skillsLabel = documentRef.createElement('option');
       skillsLabel.value = '';
       skillsLabel.textContent = '/skills';
 
-      select.replaceChildren(weatherOpt, autoOpt, skillsLabel);
+      select.replaceChildren(autoOpt, weatherOpt, skillsLabel);
+
+      const googleAp = documentRef.createElement('optgroup');
+      googleAp.label = 'Google Autopilot';
+      const googleApCmds = [
+        '/autopilot-google-library',
+        '/autopilot-google-map-tiles',
+        '/autopilot-google-places',
+        '/autopilot-google-geocoding',
+        '/autopilot-google-maps-elevation',
+        '/autopilot-google-maps-weather',
+        '/autopilot-google-solar',
+        '/autopilot-google-timezone',
+        '/autopilot-google-aerial-view',
+        '/autopilot-google-earth-engine',
+        '/autopilot-google-immersive',
+      ];
+      for (const cmd of googleApCmds) {
+        const entry = PUBLIC_COMMAND_REGISTRY[cmd];
+        const opt = documentRef.createElement('option');
+        opt.value = cmd;
+        opt.textContent = cmd;
+        opt.title = entry?.description || cmd;
+        opt.dataset.requiresText = '0';
+        opt.dataset.mode = entry?.mode || 'google-library-autopilot';
+        googleAp.append(opt);
+      }
+      select.append(googleAp);
 
       const buckets = new Map();
       for (const name of GROUP_ORDER) buckets.set(name, []);
 
+      const skip = new Set([
+        '/auto-pilot', '/autopilot', '/weather',
+        ...googleApCmds,
+      ]);
       const entries = Object.values(PUBLIC_COMMAND_REGISTRY || {})
-        .filter((e) => e && e.enabled !== false && e.command && e.command !== '/auto-pilot' && e.command !== '/weather' && e.command !== '/autopilot')
+        .filter((e) => e && e.enabled !== false && e.command && !skip.has(e.command) && !String(e.command).startsWith('/autopilot-google-'))
         .slice()
         .sort((a, b) => String(a.command).localeCompare(String(b.command)));
 
@@ -1550,7 +1582,7 @@ export function initHermesBoxChat({
         select.append(og);
       }
 
-      select.value = '/weather';
+      select.value = '/autopilot';
     };
     populateSkillsSelect();
 
@@ -1639,6 +1671,14 @@ export function initHermesBoxChat({
           await ask('/weather', { source: 'skills-weather' });
           return;
         }
+        // Google Autopilot rows must NOT fall into city Auto-Pilot (parseAutoPilotIntent).
+        if (String(skill).startsWith('/autopilot-google') || String(skill).startsWith('/google-')) {
+          if (input) input.value = '';
+          try { director?.stop?.(); } catch { /* ignore */ }
+          try { storage?.setItem?.('gev:auto-pilot', 'off'); } catch { /* ignore */ }
+          await ask(skill, { source: 'skills-google' });
+          return;
+        }
         if (skill === '/auto-pilot' || skill === '/autopilot' || parseAutoPilotIntent(skill)) {
           if (input) input.value = '';
           await ask(skill === '/autopilot' ? '/auto-pilot' : skill, { source: 'skills-auto' });
@@ -1657,11 +1697,9 @@ export function initHermesBoxChat({
         }
       } finally {
         hidePlace();
-        // Keep /weather (or /auto-pilot) selected as the default affordance.
+        // Keep the selected slash visible in the blue box (including /autopilot-google-*).
         try {
-          if (skill === '/weather') select.value = '/weather';
-          else if (skill === '/auto-pilot' || skill === '/autopilot') select.value = '/auto-pilot';
-          else select.value = '/weather';
+          if (skill) select.value = skill;
         } catch { /* ignore */ }
         if (placeInput) delete placeInput.dataset.activeSkill;
       }
@@ -2019,7 +2057,8 @@ export function initHermesBoxChat({
         || row.command.startsWith('/style-') || row.command === '/default-view'
         || row.command === '/gods-eye-view' || row.command.startsWith('/live-')
         || row.command === '/space-missions' || row.command === '/environmental'
-        || row.command === '/explore-manually') {
+        || row.command === '/explore-manually' || row.command.startsWith('/google-')
+        || row.command === '/autopilot-google-library') {
       input.value = row.command;
       sendFromComposer();
       return;

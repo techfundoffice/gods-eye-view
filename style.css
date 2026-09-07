@@ -23765,3 +23765,16 @@ body > #cesium-credits,
 #data-toggles > #google-api-library-nav .google-api-library-row:hover .google-api-library-meta,
 #data-toggles > #google-api-library-nav .google-api-library-row:focus-visible .google-api-library-meta { display: block !important; }
 /* === /GEV_LEFT_STACK_SCROLL_V2 === */
+
+
+/* === GEV_LEFT_STACK_SCROLL_V2_CHILDREN ===
+   Every non-sticky direct child stays in the one rail scroll flow. */
+#left-panel-stack > :not(#left-yt-chrome):not(#left-nav-autoscroll-bar) {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+/* === /GEV_LEFT_STACK_SCROLL_V2_CHILDREN === */

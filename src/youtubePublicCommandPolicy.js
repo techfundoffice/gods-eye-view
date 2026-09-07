@@ -207,8 +207,18 @@ export const PUBLIC_COMMAND_REGISTRY = deepFreeze({
   '/google-immersive': { command: '/google-immersive', mode: 'google-library', description: 'Google immersive', requiresText: false, enabled: true, tools: [] },
   '/google-timezone': { command: '/google-timezone', mode: 'google-library', description: 'Google Time Zone', requiresText: false, enabled: true, tools: [] },
   '/autopilot-google-library': { command: '/autopilot-google-library', mode: 'google-library-autopilot', description: 'Cycle the Google API Library', requiresText: false, enabled: true, tools: [] },
-  '/auto-pilot': { command: '/auto-pilot', mode: 'auto-pilot', description: 'Hermes flies the Earth (director loop)', requiresText: false, enabled: true, tools: [] },
-  '/autopilot': { command: '/autopilot', mode: 'auto-pilot', description: 'Alias for /auto-pilot', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-map-tiles': { command: '/autopilot-google-map-tiles', mode: 'google-library-autopilot', description: 'Autopilot Google · Map Tiles Photorealistic 3D', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-places': { command: '/autopilot-google-places', mode: 'google-library-autopilot', description: 'Autopilot Google · Places API New', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-geocoding': { command: '/autopilot-google-geocoding', mode: 'google-library-autopilot', description: 'Autopilot Google · Geocoding', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-maps-elevation': { command: '/autopilot-google-maps-elevation', mode: 'google-library-autopilot', description: 'Autopilot Google · Maps Elevation', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-maps-weather': { command: '/autopilot-google-maps-weather', mode: 'google-library-autopilot', description: 'Autopilot Google · Weather API', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-solar': { command: '/autopilot-google-solar', mode: 'google-library-autopilot', description: 'Autopilot Google · Solar API', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-timezone': { command: '/autopilot-google-timezone', mode: 'google-library-autopilot', description: 'Autopilot Google · Time Zone', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-aerial-view': { command: '/autopilot-google-aerial-view', mode: 'google-library-autopilot', description: 'Autopilot Google · Aerial View', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-earth-engine': { command: '/autopilot-google-earth-engine', mode: 'google-library-autopilot', description: 'Autopilot Google · Earth Engine', requiresText: false, enabled: true, tools: [] },
+  '/autopilot-google-immersive': { command: '/autopilot-google-immersive', mode: 'google-library-autopilot', description: 'Autopilot Google · Immersive Stream for XR', requiresText: false, enabled: true, tools: [] },
+  '/auto-pilot': { command: '/auto-pilot', mode: 'auto-pilot', description: 'Alias for /autopilot', requiresText: false, enabled: true, tools: [] },
+  '/autopilot': { command: '/autopilot', mode: 'auto-pilot', description: 'Hermes flies the Earth (director loop)', requiresText: false, enabled: true, tools: [] },
   '/street-level': { command: '/street-level', mode: 'street-level', description: 'Close fly + Street View thumb', requiresText: false, enabled: true, tools: ['fly_to_location'] },
   '/live-contacts': { command: '/live-contacts', mode: 'live-contacts', description: 'Live contacts', requiresText: false, enabled: true, tools: ['run_view_preset'] },
   '/space-missions': { command: '/space-missions', mode: 'space-missions', description: 'Space missions', requiresText: false, enabled: true, tools: ['run_view_preset'] },
@@ -371,7 +381,13 @@ export function resolvePublicSlashTool(value) {
       reply: stop ? AUTO_PILOT_OFF_REPLY : AUTO_PILOT_ON_REPLY,
     };
   }
-  if (GOOGLE_API_CATALOG[Object.keys(GOOGLE_API_CATALOG).find(id => command === GOOGLE_API_CATALOG[id].slash)] || command === GOOGLE_AUTOPILOT_COMMAND) return { ok: true, command, mode, tool: null, googleLibrary: true, request, reply: `${command} · Google API Library` };
+  if (
+    command === GOOGLE_AUTOPILOT_COMMAND
+    || String(command).startsWith('/autopilot-google')
+    || Object.values(GOOGLE_API_CATALOG || {}).some((e) => e && e.slash === command)
+  ) {
+    return { ok: true, command, mode: mode || 'google-library', tool: null, googleLibrary: true, request, reply: `${command} · Google API Library` };
+  }
   if (command === '/weather') {
     const query = request.replace(/[.?!]+$/, '').trim();
     return {
