@@ -339,12 +339,11 @@ export function createYoutubePublicCommandRuntime({
       && row.captureExecutorId === target.captureExecutorId
       && (!trainingActive || row.viewer === 'idle-practice'));
     if (!record && !trainingActive) {
-      const hostSession = coordinator.hostSession?.();
       const received = rows.find((row) => row.state === 'received'
         && row.videoId === target.videoId
         && row.generation === target.generation
         && row.captureExecutorId === target.captureExecutorId
-        && !(/^Queued\b/i.test(String(row.reason || '')) && hostSession));
+        && coordinator.mayAdvance?.(row) !== false);
       if (received) {
         const claimed = await ledger.compareAndSet(received.id, 'received', {
           state: 'interpreting',
@@ -397,7 +396,8 @@ export function createYoutubePublicCommandRuntime({
         && row.videoId === target.videoId
         && row.generation === target.generation
         && row.captureExecutorId === target.captureExecutorId
-        && row.viewer !== 'idle-practice');
+        && row.viewer !== 'idle-practice'
+        && coordinator.mayAdvance?.(row) !== false);
       if (received) {
         const claimed = await ledger.compareAndSet(received.id, 'received', {
           state: 'interpreting',

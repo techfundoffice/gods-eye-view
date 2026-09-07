@@ -119,12 +119,16 @@ ${gevCapabilityList(toolDefinitions)}
 Viewer ${viewer} wrote in YouTube chat: ${JSON.stringify(comment)}
 Current globe view: ${view}${perception}${generatedSkill}${prior}${toolResult}
 
+${input.followup === true
+    ? `This is ${viewer}'s reply inside their open 30-second window. Continue the same conversation and use the prior session context.`
+    : `This starts ${viewer}'s 30-second reply window.`}
+
 Output ONLY JSON, one next action:
 {"tool":"<exact capability name>","arguments":{...},"reply":"short chat reply to ${viewer}"}
 If no globe change is needed:
 {"reply":"short YouTube live chat reply addressing ${viewer}"}
 
-Cities/countries use fly_to_location viewMode overview. Close is only for a named building or street. No markdown. Keep reply under 240 characters.`;
+Every final reply must tell ${viewer} they have 30 seconds to reply and continue the conversation. Cities/countries use fly_to_location viewMode overview. Close is only for a named building or street. No markdown. Keep reply under 240 characters.`;
 }
 
 function safeSessionName(value) {

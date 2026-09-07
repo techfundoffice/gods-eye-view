@@ -98,7 +98,10 @@ test('final replies use a real handle and preserve immutable channel identity', 
   }, binding);
   assert.equal(received.addressingLabel, '@marcusmanagementservices488');
   assert.equal(received.authorChannelId, 'UC-IMMUTABLE');
-  assert.equal(result.record.answer, '@marcusmanagementservices488, I can help with that.');
+  assert.equal(
+    result.record.answer,
+    '@marcusmanagementservices488, I can help with that. You have 30 seconds to reply and continue this conversation.',
+  );
   assert.match(received.conversationId, /^gev-youtube-/);
 });
 
@@ -121,15 +124,20 @@ test('display-name fallback is honest and never fabricates an at-handle', async 
   }, binding);
   assert.equal(received.authorHandle, '');
   assert.equal(received.addressingLabel, 'Jane Doe');
-  assert.equal(result.record.answer, 'Jane Doe, Hello.');
+  assert.equal(
+    result.record.answer,
+    'Jane Doe, Hello. You have 30 seconds to reply and continue this conversation.',
+  );
   assert.doesNotMatch(result.record.answer, /@Jane Doe/);
 });
 
 test('matching display names keep separate conversations through channel ids', async () => {
-  const ledger = createInMemoryPublicCommandLedger();
+  const clock = { t: 1_000 };
+  const ledger = createInMemoryPublicCommandLedger({ now: () => clock.t });
   const conversations = [];
   const coordinator = createYoutubePublicCommandCoordinator({
     ledger,
+    now: () => clock.t,
     interpret: async (input) => {
       conversations.push(input.conversationId);
       return { ok: true, kind: 'complete', text: 'Hello.' };
@@ -143,9 +151,68 @@ test('matching display names keep separate conversations through channel ids', a
       authorChannelId: channelId,
       agentMode: 'execute',
     }, binding);
+    clock.t += 30_001;
+    coordinator.tick();
   }
   assert.equal(conversations.length, 2);
   assert.notEqual(conversations[0], conversations[1]);
+});
+
+test('every answered comment opens a 30-second same-channel Hermes follow-up window', async () => {
+  const clock = { t: 1_000 };
+  const ledger = createInMemoryPublicCommandLedger({ now: () => clock.t });
+  const turns = [];
+  const coordinator = createYoutubePublicCommandCoordinator({
+    ledger,
+    now: () => clock.t,
+    interpret: async (input) => {
+      turns.push(input);
+      return { ok: true, kind: 'complete', text: input.followup ? 'Welcome back.' : 'Hello.' };
+    },
+  });
+  const viewer = {
+    author: { displayName: 'Alex', handle: '@alex', channelId: 'UC-ALEX' },
+    authorHandle: '@alex',
+    authorChannelId: 'UC-ALEX',
+    agentMode: 'execute',
+  };
+  const first = await coordinator.register({ ...viewer, commentId: 'alex-1', text: 'Hi Cloudy' }, binding);
+  assert.equal(first.record.state, 'succeeded');
+  assert.match(first.record.answer, /30 seconds to reply/);
+  assert.equal(turns[0].followup, false);
+
+  const blocked = await coordinator.register({
+    commentId: 'other-1',
+    text: 'Hi Cloudy',
+    author: { displayName: 'Other', handle: '@other', channelId: 'UC-OTHER' },
+    authorHandle: '@other',
+    authorChannelId: 'UC-OTHER',
+    agentMode: 'execute',
+  }, binding);
+  assert.equal(blocked.queued, true);
+  assert.equal(turns.length, 1);
+
+  const followup = await coordinator.register({
+    ...viewer,
+    commentId: 'alex-2',
+    text: 'What about tomorrow?',
+  }, binding);
+  assert.equal(followup.record.state, 'succeeded');
+  assert.equal(turns[1].followup, true);
+  assert.equal(turns[1].conversationId, turns[0].conversationId);
+
+  clock.t += 30_001;
+  coordinator.tick();
+  const later = await coordinator.register({
+    commentId: 'other-2',
+    text: 'Hi Cloudy',
+    author: { displayName: 'Other', handle: '@other', channelId: 'UC-OTHER' },
+    authorHandle: '@other',
+    authorChannelId: 'UC-OTHER',
+    agentMode: 'execute',
+  }, binding);
+  assert.equal(later.record.state, 'succeeded');
+  assert.equal(turns.length, 3);
 });
 
 test('coordinator revalidates model calls and mode violations become rejected', async () => {
@@ -179,7 +246,7 @@ test('continuations require an exact verified binding', async () => {
   });
   const done = await coordinator.acceptToolResult(first.record.id, binding, { ok: true, count: 12 });
   assert.equal(done.record.state, 'succeeded');
-  assert.equal(done.record.answer, 'There are 12.');
+  assert.equal(done.record.answer, 'Viewer, There are 12. You have 30 seconds to reply and continue this conversation.');
   assert.equal(turn, 2);
 });
 
@@ -209,7 +276,7 @@ test('camera tool results return to Hermes before the terminal reply', async () 
   assert.equal(turns[1].toolResult.query, 'Hawaii');
   assert.match(turns[0].conversationId, /^gev-youtube-/);
   assert.equal(turns[1].conversationId, turns[0].conversationId);
-  assert.equal(done.record.answer, 'Hawaii is now in view.');
+  assert.equal(done.record.answer, 'Viewer, Hawaii is now in view. You have 30 seconds to reply and continue this conversation.');
 });
 
 test('a stale tool result atomically cancels executing work', async () => {
@@ -296,5 +363,5 @@ test('/live-contacts and /explore-manually start the AI before choosing run_view
   const done = await coordinator.acceptToolResult(explore.record.id, binding, { ok: true, choice: 'explore' });
   assert.equal(calls, 3);
   assert.equal(done.record.state, 'succeeded');
-  assert.equal(done.record.answer, 'Live Contacts is active. What next?');
+  assert.equal(done.record.answer, 'Viewer, Live Contacts is active. What next? You have 30 seconds to reply and continue this conversation.');
 });

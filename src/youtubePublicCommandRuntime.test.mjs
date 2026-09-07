@@ -77,7 +77,10 @@ test('verified YouTube owner identity questions receive a deterministic Cloudy a
   }, binding);
   const [record] = await ledger.list();
   assert.equal(record.state, 'succeeded');
-  assert.equal(record.answer, "You're Marcus, using the verified @cloudcomputerai ADMIN account.");
+  assert.equal(
+    record.answer,
+    "You're Marcus, using the verified @cloudcomputerai ADMIN account. You have 30 seconds to reply and continue this conversation.",
+  );
   assert.equal(modelCalls, 0);
 });
 
@@ -224,7 +227,10 @@ test('visible viewer lease runs the AI tool and continues to a final reply', asy
   });
   assert.equal(result.statusCode, 200);
   assert.equal(result.body.record.state, 'succeeded');
-  assert.equal(result.body.record.answer, 'Live Contacts is active. What next?');
+  assert.equal(
+    result.body.record.answer,
+    'viewer, Live Contacts is active. What next? You have 30 seconds to reply and continue this conversation.',
+  );
   assert.deepEqual(interpreted[1].viewContext, resultViewContext);
 });
 

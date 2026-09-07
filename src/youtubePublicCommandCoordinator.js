@@ -2,7 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   PUBLIC_COMMAND_LIMITS,
   parsePublicCommand,
-  resolvePublicSlashTool,
   toolsForPublicMode,
   validatePublicToolCall,
 } from './youtubePublicCommandPolicy.js';
@@ -14,7 +13,6 @@ import {
   formatHostAsk,
   formatHostFollowupAsk,
   hostViewerIdentity,
-  isHostActionableComment,
   isViewChoiceComment,
 } from './youtubePublicHostSession.js';
 
@@ -34,6 +32,15 @@ function addressedReply(value, record, max = 1000) {
   const label = addressingLabel(record);
   if (!text || text.toLocaleLowerCase().includes(label.toLocaleLowerCase())) return text;
   return bounded(`${label}, ${text}`, max);
+}
+
+function replyWithFollowupWindow(value, record, max = 1000) {
+  const reply = addressedReply(value, record, max);
+  if (!reply || new RegExp(`\\b${HOST_FOLLOWUP_SECONDS}\\s+seconds?\\b`, 'i').test(reply)) return reply;
+  return bounded(
+    `${reply} You have ${HOST_FOLLOWUP_SECONDS} seconds to reply and continue this conversation.`,
+    max,
+  );
 }
 
 function inferNavigateTool(comment) {
@@ -65,8 +72,8 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
     if (!recognized) return { recognized: false };
     const identity = hostViewerIdentity(comment);
     const active = host.current();
-    const actionable = parsed.recognized || isHostActionableComment(comment?.text);
-    const hold = valid && actionable && comment?.deferAgent !== true && host.shouldHold(identity);
+    const followup = valid && host.isOwner(identity);
+    const hold = valid && host.shouldHold(identity);
     const record = {
       id: id(), videoId: bounded(binding?.videoId, 80), commentId: bounded(comment?.commentId, 160),
       generation: Number(binding?.generation), captureExecutorId: bounded(binding?.captureExecutorId, 160),
@@ -80,11 +87,12 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
       comment: bounded(comment?.text, PUBLIC_COMMAND_LIMITS.commentText),
       command: parsed.command || 'viewer-request',
       mode: parsed.mode || overrideMode,
+      followup,
       state: valid ? 'received' : 'rejected',
-      reason: valid ? (comment?.deferAgent === true && comment?.deferReason
-        ? bounded(comment.deferReason, 160)
-        : hold
+      reason: valid ? (hold
           ? `Queued until ${active.isHandle ? atHandle(active.handle) : active.handle} replies (${HOST_FOLLOWUP_SECONDS}s window)`
+          : comment?.deferAgent === true && comment?.deferReason
+            ? bounded(comment.deferReason, 160)
           : '')
         : (parsed.reason || 'Unknown public command mode'),
       holdUntil: hold ? active.expiresAt : 0,
@@ -97,7 +105,8 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
     if (comment?.deferAgent === true || hold) {
       return { recognized: true, queued: Boolean(hold), record: await ledger.get(record.id) };
     }
-    if (actionable) host.open(identity, host.current()?.place || identity.label, record.id);
+    if (followup) host.touch();
+    else host.open(identity, active?.place || identity.label, record.id);
     await ledger.compareAndSet(record.id, 'received', { state: 'interpreting' });
     return advance(record.id, binding);
   }
@@ -124,51 +133,30 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
       });
       record = await ledger.get(record.id);
     }
+    const identity = hostViewerIdentity({}, record);
+    if (host.shouldHold(identity)) {
+      return { ok: false, queued: true, reason: 'viewer-window', record };
+    }
+    if (host.isOwner(identity)) host.touch();
+    else host.open(identity, host.current()?.place || identity.label, record.id);
     if (continuation) {
       if (record.state !== 'awaiting-model' || continuation.responseId !== record.modelResponseId || continuation.callId !== record.functionCallId) return { ok: false, reason: 'continuation-mismatch' };
       await ledger.compareAndSet(record.id, 'awaiting-model', { state: 'interpreting' });
       record = await ledger.get(record.id);
     }
-    const identity = hostViewerIdentity({}, record);
     if (!continuation
       && record.verifiedOwner === true
       && /\b(?:do\s+(?:you|u)\s+know\s+who\s+i\s+am|who\s+am\s+i)\b/i.test(record.comment)) {
       await ledger.compareAndSet(record.id, 'interpreting', {
         state: 'succeeded',
-        answer: "You're Marcus, using the verified @cloudcomputerai ADMIN account.",
+        answer: replyWithFollowupWindow(
+          "You're Marcus, using the verified @cloudcomputerai ADMIN account.",
+          record,
+        ),
         remainingTurns: Math.max(0, (record.remainingTurns || 1) - 1),
       });
       if (host.isOwner(identity)) host.touch();
       return { ok: true, record: await ledger.get(record.id) };
-    }
-    // Deterministic left-nav / desk slashes skip the model.
-    if (!continuation) {
-      const resolved = resolvePublicSlashTool(record.comment);
-      if (resolved.ok && !resolved.tool) {
-        await ledger.compareAndSet(record.id, 'interpreting', {
-          state: 'succeeded',
-          answer: addressedReply(resolved.reply || '', record),
-          remainingTurns: Math.max(0, (record.remainingTurns || 1) - 1),
-        });
-        if (host.isOwner(identity)) host.touch();
-        return { ok: true, record: await ledger.get(record.id) };
-      }
-      if (resolved.ok && resolved.tool) {
-        const checked = validatePublicToolCall(record.mode || resolved.mode, resolved.tool.name, resolved.tool.arguments);
-        if (checked.ok && isGevFunctionEnabled(checked.name)) {
-          await ledger.compareAndSet(record.id, 'interpreting', {
-            state: 'awaiting-execution',
-            nonce: id(),
-            modelResponseId: null,
-            functionCallId: null,
-            validatedTool: checked,
-            answer: bounded(resolved.reply || '', 240),
-            remainingTurns: Math.max(1, (record.remainingTurns || 1) - 1),
-            remainingTools: Math.max(0, (record.remainingTools || 1) - 1),
-          });
-          return { ok: true, record: await ledger.get(record.id) };
-        }
-      }
     }
     let output;
     try {
@@ -181,7 +169,7 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
         remainingTurns: record.remainingTurns,
         hostSession: host.current(),
         conversationId: conversationIdFor(record),
-        followup: host.isOwner(identity),
+        followup: record.followup === true,
         ...(continuation ? {
           previousResponseId: continuation.responseId, callId: continuation.callId,
           toolResult: continuation.result,
@@ -203,9 +191,12 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
     if (!output?.ok) {
       await ledger.compareAndSet(record.id, 'interpreting', { state: 'rejected', reason: bounded(output?.reason, 160), remainingTurns: turns });
     } else if (output.kind === 'complete') {
+      const answer = record.command === '/help'
+        ? bounded(output.text, 1000)
+        : replyWithFollowupWindow(output.text, record);
       await ledger.compareAndSet(record.id, 'interpreting', {
         state: 'succeeded',
-        answer: addressedReply(output.text, record),
+        answer,
         remainingTurns: turns,
       });
       if (host.isOwner(identity)) host.touch();
@@ -301,6 +292,7 @@ export function createYoutubePublicCommandCoordinator({ ledger, interpret, now =
     acceptViewerToolResult,
     tick: () => host.current(),
     hostSession: () => host.current(),
+    mayAdvance: (record) => !host.shouldHold(hostViewerIdentity({}, record)),
     cancelAfterRestart: ledger.cancelNonterminal,
   };
 }

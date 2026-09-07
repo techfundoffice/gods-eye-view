@@ -23,7 +23,7 @@ export function hostViewerIdentity(comment = {}, record = {}) {
     120,
   );
   return {
-    key: channelId ? `channel:${channelId}` : label.toLowerCase(),
+    key: channelId ? `channel:${channelId.toLowerCase()}` : label.toLowerCase(),
     handle,
     label,
     name: name || label,

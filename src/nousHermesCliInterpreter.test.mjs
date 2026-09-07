@@ -127,6 +127,17 @@ test('Hermes prompt takes its catalog from discovered MCP definitions', () => {
   assert.doesNotMatch(prompt, /fly_to_location:/);
 });
 
+test('Hermes prompt reopens a channel conversation during its 30-second reply window', () => {
+  const prompt = buildHermesChatPrompt({
+    viewer: '@ada',
+    comment: 'What about tomorrow?',
+    followup: true,
+  });
+  assert.match(prompt, /reply inside their open 30-second window/i);
+  assert.match(prompt, /continue the same conversation/i);
+  assert.match(prompt, /tell @ada they have 30 seconds to reply/i);
+});
+
 test('Hermes prompt consumes activated generated learning', () => {
   const prompt = buildHermesChatPrompt(
     {
