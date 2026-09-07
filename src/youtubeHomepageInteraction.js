@@ -805,8 +805,19 @@ export function createYoutubeHomepageInteraction({
         const director = globalThis.__gevAutoPilot;
         const hopText = safeText(message.text, 500);
         const author = safeText(message.authorHandle || message.author, 80);
+        const authorNorm = String(author || '').replace(/^@+/, '').trim().toLowerCase();
+        const isOwnerEcho = (
+          message?.isChatOwner === true
+          || message?.isOwner === true
+          || authorNorm === 'cloudcomputerai'
+          || authorNorm.includes('cloudcomputer')
+          || authorNorm === 'cloudy'
+          || authorNorm === 'hermes'
+        );
+        // GEV_AP_WX_SELFFEED_V1: never re-queue Cloudy/owner live-chat narration into the weather desk.
         if (
-          director?.isRunning?.()
+          !isOwnerEcho
+          && director?.isRunning?.()
           && typeof director.enqueueWeatherRequest === 'function'
           && hopText
           && parseWeatherCityRequest(hopText)

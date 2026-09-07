@@ -341,6 +341,10 @@ async function fetchOpenMeteoWeather(place, opts = {}) {
 export function parseWeatherCityRequest(value) {
   const raw = String(value || '').replace(/\s+/g, ' ').trim();
   if (!raw) return null;
+  // GEV_AP_WX_SELFFEED_V1: ignore Cloudy/owner show narration that would self-feed the desk.
+  if (/(?:^|\b)(?:queued weather hop|asked for weather in|live weather in|next stop:|soft orbit|taking us there|comment another city|comment the next city|comment:\s*weather|cloudy takes you there|like \+ subscribe for 24\/7)/i.test(raw)) {
+    return null;
+  }
   const patterns = [
     /\bweather\s+(?:in|for|at)\s+(.+)$/i,
     /\b(?:what(?:'s| is)|how(?:'s| is))\s+(?:the\s+)?weather\s+(?:in|for|at)\s+(.+)$/i,
@@ -1177,8 +1181,10 @@ export function createAutoPilotDirector(options = {}) {
             currentStop: currentStop ? { ...currentStop } : null,
             usedGarnishIds: visitLog.slice(-coverN).map((row) => row && row.garnishId).filter(Boolean),
           });
-          // Viewer weather desk: honor chat/YouTube city requests first.
-          if (weatherQueue.length) {
+          // Viewer weather desk: honor chat/YouTube city requests, interleaved
+          // with worldwide traveler hops so a burst (or self-echo) cannot own the show.
+          // GEV_AP_WX_SELFFEED_V1
+          if (weatherQueue.length && (episode % 2 === 0)) {
             const req = weatherQueue.shift();
             if (req?.city) {
               plan = {
@@ -1256,12 +1262,44 @@ export function createAutoPilotDirector(options = {}) {
   };
 
   const enqueueWeatherRequest = async (textValue, meta = {}) => {
+    // GEV_AP_WX_SELFFEED_V1
+    const authorNorm = String(meta.author || '').replace(/^@+/, '').trim().toLowerCase();
+    if (
+      !authorNorm
+      || authorNorm === 'cloudcomputerai'
+      || authorNorm === 'cloudy'
+      || authorNorm === 'hermes'
+      || authorNorm.includes('cloudcomputer')
+      || meta.fromOwner === true
+      || meta.isChatOwner === true
+    ) {
+      // Empty author on YT owner echo is common; still reject known self handles.
+      if (
+        authorNorm === 'cloudcomputerai'
+        || authorNorm === 'cloudy'
+        || authorNorm === 'hermes'
+        || authorNorm.includes('cloudcomputer')
+        || meta.fromOwner === true
+        || meta.isChatOwner === true
+      ) {
+        return { ok: false, error: 'owner-self-echo' };
+      }
+    }
     const parsed = parseWeatherCityRequest(textValue);
     if (!parsed) return { ok: false, error: 'not-a-weather-request' };
     const city = await resolveWeatherPlace(parsed.query);
     if (!city || !Number.isFinite(city.latitude)) {
       bubble(`Could not find weather coords for "${parsed.query}". Try another city name.`);
       return { ok: false, error: 'geocode-failed', query: parsed.query };
+    }
+    // Cap desk depth so self-feed / burst chat cannot starve worldwide traveler hops.
+    const WEATHER_QUEUE_MAX = 4;
+    if (weatherQueue.length >= WEATHER_QUEUE_MAX) {
+      return { ok: false, error: 'weather-queue-full', queueLength: weatherQueue.length, city };
+    }
+    // Dedupe same city already waiting.
+    if (weatherQueue.some((row) => row?.city?.id === city.id || row?.city?.label === city.label)) {
+      return { ok: false, error: 'weather-queue-duplicate', city, queueLength: weatherQueue.length };
     }
     weatherQueue.push({
       city,
@@ -1310,6 +1348,11 @@ export function createAutoPilotDirector(options = {}) {
     }),
     configure,
     enqueueWeatherRequest,
+    clearWeatherQueue: () => {
+      const n = weatherQueue.length;
+      weatherQueue.length = 0;
+      return { ok: true, cleared: n };
+    },
     waitForIdle: () => loopPromise || Promise.resolve(),
   };
 }
