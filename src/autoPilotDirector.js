@@ -1167,11 +1167,15 @@ export function createAutoPilotDirector(options = {}) {
     try {
       while (alive(gen) && episode < maxEpisodes) {
         try {
+          // Prefer garnishes missing from the last full pool window (not the
+          // entire 80-deep visitLog), so styles like anime resurface every
+          // rotation instead of staying starved after a single early hit.
+          const coverN = Math.max(AUTO_PILOT_GARNISHES.length, REMEMBER * 2);
           let plan = planEpisode(episode, {
             recentCityIds: [...recentCityIds],
             recentGarnishIds: [...recentGarnishIds],
             currentStop: currentStop ? { ...currentStop } : null,
-            usedGarnishIds: visitLog.map((row) => row && row.garnishId).filter(Boolean),
+            usedGarnishIds: visitLog.slice(-coverN).map((row) => row && row.garnishId).filter(Boolean),
           });
           // Viewer weather desk: honor chat/YouTube city requests first.
           if (weatherQueue.length) {
