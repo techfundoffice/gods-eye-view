@@ -1,4 +1,5 @@
 import { resolvePublicSlashTool, PUBLIC_HELP_REPLY, PUBLIC_COMMAND_REGISTRY } from './youtubePublicCommandPolicy.js';
+import { createHermesLiveHomePlayer } from './hermesLiveHomePlayer.js';
 import { createAutoPilotDirector, parseAutoPilotIntent, parseWeatherCityRequest } from './autoPilotDirector.js';
 import { cloudySlashMenuItems } from './cloudySlashMenu.js';
 import { createCloudyHomeLogoController } from './cloudyHomeLogo.js';
@@ -63,6 +64,7 @@ function applyAutoPilotIntent(intent, windowRef, injectedDirector, raw) {
   }
   if (intent === 'stop') {
     try { windowRef?.sessionStorage?.setItem?.('gev:auto-pilot', 'off'); } catch { /* ignore */ }
+    try { windowRef?.sessionStorage?.setItem?.('gev:auto-pilot-user-stop', '1'); } catch { /* ignore */ }
     const result = director.stop() || {};
     return {
       ok: true,
@@ -74,6 +76,7 @@ function applyAutoPilotIntent(intent, windowRef, injectedDirector, raw) {
     };
   }
   try { windowRef?.sessionStorage?.setItem?.('gev:auto-pilot', 'on'); } catch { /* ignore */ }
+  try { windowRef?.sessionStorage?.removeItem?.('gev:auto-pilot-user-stop'); } catch { /* ignore */ }
   const result = director.start() || {};
   return {
     ok: true,
@@ -1498,11 +1501,20 @@ export function initHermesBoxChat({
     );
 
     const populateSkillsSelect = () => {
-      // Default: /autopilot (matches live Auto-Pilot Director), then /weather, then Google Autopilot group.
+      // GEV_AP_SKILLS_DEFAULT_CITY_V1: default city traveler; Google Weather listed, not selected.
+      // Was: Default /autopilot-google-maps-weather (Screenshot Player → Google Weather mode).
+      const wxOpt = documentRef.createElement('option');
+      wxOpt.value = '/autopilot-google-maps-weather';
+      wxOpt.textContent = '/autopilot-google-maps-weather';
+      wxOpt.title = PUBLIC_COMMAND_REGISTRY['/autopilot-google-maps-weather']?.description || 'Google Weather from Screenshot Player';
+      wxOpt.dataset.requiresText = '0';
+      wxOpt.dataset.mode = 'google-library-autopilot';
+      wxOpt.selected = false;
+
       const autoOpt = documentRef.createElement('option');
       autoOpt.value = '/autopilot';
       autoOpt.textContent = '/autopilot';
-      autoOpt.title = PUBLIC_COMMAND_REGISTRY['/autopilot']?.description || PUBLIC_COMMAND_REGISTRY['/auto-pilot']?.description || 'Auto-pilot orbit';
+      autoOpt.title = PUBLIC_COMMAND_REGISTRY['/autopilot']?.description || 'City auto-pilot';
       autoOpt.dataset.requiresText = '0';
       autoOpt.dataset.mode = 'auto-pilot';
       autoOpt.selected = true;
@@ -1510,7 +1522,7 @@ export function initHermesBoxChat({
       const weatherOpt = documentRef.createElement('option');
       weatherOpt.value = '/weather';
       weatherOpt.textContent = '/weather';
-      weatherOpt.title = PUBLIC_COMMAND_REGISTRY['/weather']?.description || 'Weather desk from Screenshot Player';
+      weatherOpt.title = PUBLIC_COMMAND_REGISTRY['/weather']?.description || 'Weather desk';
       weatherOpt.dataset.requiresText = '0';
       weatherOpt.dataset.mode = 'weather';
 
@@ -1518,7 +1530,7 @@ export function initHermesBoxChat({
       skillsLabel.value = '';
       skillsLabel.textContent = '/skills';
 
-      select.replaceChildren(autoOpt, weatherOpt, skillsLabel);
+      select.replaceChildren(wxOpt, autoOpt, weatherOpt, skillsLabel);
 
       const googleAp = documentRef.createElement('optgroup');
       googleAp.label = 'Google Autopilot';
@@ -1536,6 +1548,7 @@ export function initHermesBoxChat({
         '/autopilot-google-immersive',
       ];
       for (const cmd of googleApCmds) {
+        if (cmd === '/autopilot-google-maps-weather') continue; // already default top row
         const entry = PUBLIC_COMMAND_REGISTRY[cmd];
         const opt = documentRef.createElement('option');
         opt.value = cmd;
@@ -1549,22 +1562,16 @@ export function initHermesBoxChat({
 
       const buckets = new Map();
       for (const name of GROUP_ORDER) buckets.set(name, []);
-
-      const skip = new Set([
-        '/auto-pilot', '/autopilot', '/weather',
-        ...googleApCmds,
-      ]);
+      const skip = new Set(['/auto-pilot', '/autopilot', '/weather', '/autopilot-google-maps-weather', ...googleApCmds]);
       const entries = Object.values(PUBLIC_COMMAND_REGISTRY || {})
         .filter((e) => e && e.enabled !== false && e.command && !skip.has(e.command) && !String(e.command).startsWith('/autopilot-google-'))
         .slice()
         .sort((a, b) => String(a.command).localeCompare(String(b.command)));
-
       for (const entry of entries) {
         const group = modeGroup(entry.mode);
         if (!buckets.has(group)) buckets.set(group, []);
         buckets.get(group).push(entry);
       }
-
       for (const groupName of GROUP_ORDER) {
         const list = buckets.get(groupName) || [];
         if (!list.length) continue;
@@ -1674,13 +1681,21 @@ export function initHermesBoxChat({
         // Google Autopilot rows must NOT fall into city Auto-Pilot (parseAutoPilotIntent).
         if (String(skill).startsWith('/autopilot-google') || String(skill).startsWith('/google-')) {
           if (input) input.value = '';
+          // GEV_AP_BOOT_CITY_V1b: one-shot Google demos must not permanently kill the
+          // live traveler. Pause briefly, run the skill, then resume city AP unless
+          // the user explicitly stopped the show.
+          const userStop = storage?.getItem?.('gev:auto-pilot-user-stop') === '1';
           try { director?.stop?.(); } catch { /* ignore */ }
-          try { storage?.setItem?.('gev:auto-pilot', 'off'); } catch { /* ignore */ }
           await ask(skill, { source: 'skills-google' });
+          if (!userStop) {
+            try { storage?.setItem?.('gev:auto-pilot', 'on'); } catch { /* ignore */ }
+            try { director?.start?.(); } catch { /* ignore */ }
+          }
           return;
         }
         if (skill === '/auto-pilot' || skill === '/autopilot' || parseAutoPilotIntent(skill)) {
           if (input) input.value = '';
+          try { storage?.setItem?.('gev:cloudy-stopped', '0'); } catch { /* ignore */ }
           await ask(skill === '/autopilot' ? '/auto-pilot' : skill, { source: 'skills-auto' });
           return;
         }
@@ -2221,29 +2236,77 @@ export function initHermesBoxChat({
       startNewTask();
     },
   };
+  try { api.stopCloudy = stopCloudyAll; } catch { /* ignore */ }
   try { windowRef.__gevHermesBox = api; } catch { /* ignore */ }
 
   // Live-show default: keep Hermes director flying unless user stopped this session.
+  // GEV_AP_BOOT_CITY_V1b: never default to Google Weather. Resume city traveler on
+  // remount unless gev:auto-pilot-user-stop=1 (set only by explicit /auto-pilot off).
   try {
-    const pref = String(storage?.getItem?.('gev:auto-pilot') || 'on').toLowerCase();
-    if (pref !== 'off') {
+    const userStop = storage?.getItem?.('gev:auto-pilot-user-stop') === '1';
+    if (!userStop) {
       let tries = 0;
       const kick = () => {
         tries += 1;
         try {
           if (director.isRunning?.()) return;
           const live = boundRunner || windowRef?.__godsEyeView?.voiceCommands?.runner;
-          if (typeof live !== 'function' && tries < 20) {
+          if (typeof live !== 'function' && tries < 40) {
             windowRef?.setTimeout?.(kick, 500);
             return;
           }
           try { storage?.setItem?.('gev:auto-pilot', 'on'); } catch { /* ignore */ }
+          try { storage?.removeItem?.('gev:auto-pilot-user-stop'); } catch { /* ignore */ }
           director.start();
         } catch { /* ignore */ }
       };
       windowRef?.setTimeout?.(kick, 1200);
     }
   } catch { /* ignore */ }
+
+  
+  const hermesLiveHome = createHermesLiveHomePlayer({ windowRef, documentRef, fetchImpl: windowRef?.fetch?.bind?.(windowRef) || fetch });
+  try { windowRef.__gevHermesLiveHome = hermesLiveHome; } catch { /* ignore */ }
+
+  const stopCloudyAll = (reason = 'stop-button') => {
+    try { hermesLiveHome?.stop?.(); } catch { /* ignore */ }
+    try { void windowRef?.fetch?.('/api/admin/hermes-live-broadcast/stop', { method: 'POST', headers: { 'X-GEV-Admin': '1', 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {}); } catch { /* ignore */ }
+
+    try { void Promise.resolve(windowRef?.__gevHermesLiveBroadcast?.stop?.()).catch(() => {}); } catch { /* ignore */ }
+    try { storage?.setItem?.('gev:cloudy-stopped', '1'); } catch { /* ignore */ }
+    try { windowRef.__gevCloudyAskAbort?.abort?.(); } catch { /* ignore */ }
+    try { windowRef.__gevCloudyAskAbort = new AbortController(); } catch { /* ignore */ }
+    try { api?.abortAsk?.(); } catch { /* ignore */ }
+    try { api?.stopConversation?.(); } catch { /* ignore */ }
+    try { windowRef?.__gevNous?.abort?.(); } catch { /* ignore */ }
+    try { windowRef?.__gevHermesBox?.abort?.(); } catch { /* ignore */ }
+    try { storage?.setItem?.('gev:auto-pilot', 'off'); } catch { /* ignore */ }
+    try { director?.stop?.(); } catch { /* ignore */ }
+    try { windowRef?.__gevAutoPilot?.stop?.(); } catch { /* ignore */ }
+    try { windowRef?.__godsEyeView?.googleApiLibrary?.handleCommand?.('/autopilot-google-library', 'off'); } catch { /* ignore */ }
+    try { windowRef?.__godsEyeView?.googleApiLibrary?.handleCommand?.('/autopilot-google-maps-weather', 'off'); } catch { /* ignore */ }
+    try {
+      const lib = windowRef?.__godsEyeView?.googleApiLibrary;
+      if (lib?.stopAutopilot) lib.stopAutopilot();
+    } catch { /* ignore */ }
+    try {
+      appendBubble('assistant', text('Cloudy stopped.', 120), { source: reason });
+    } catch { /* ignore */ }
+    return { ok: true, stopped: true, reason };
+  };
+  try { windowRef.__gevStopCloudy = stopCloudyAll; } catch { /* ignore */ }
+
+  const wireStopCloudy = () => {
+    const btn = documentRef.getElementById('hermes-box-stop-cloudy');
+    if (!btn || btn.dataset.wired === '1') return;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      stopCloudyAll('stop-button');
+    });
+  };
+  wireStopCloudy();
 
   return api;
 }

@@ -23778,3 +23778,42 @@ body > #cesium-credits,
   max-height: none !important;
 }
 /* === /GEV_LEFT_STACK_SCROLL_V2_CHILDREN === */
+
+/* GEV_HERMES_SKILLS_SELECT_6PT_V1 */
+#hermes-box-skills-select,
+#hermes-box-skills-select option,
+#hermes-box-skills-select optgroup,
+.hermes-box-skills-select,
+.hermes-box-skills-select option,
+.hermes-box-skills-select optgroup {
+  font-size: 6pt !important;
+  line-height: 1.2 !important;
+}
+#hermes-box-skills-row,
+.hermes-box-skills-row {
+  font-size: 6pt !important;
+}
+
+/* GEV_STOP_CLOUDY_BTN_V1 */
+#hermes-box-stop-cloudy,
+.hermes-box-stop-cloudy {
+  flex: 0 0 auto !important;
+  margin: 0 0.35rem 0 0 !important;
+  padding: 0.2rem 0.45rem !important;
+  border: 1px solid rgba(255, 80, 80, 0.7) !important;
+  border-radius: 0.4rem !important;
+  background: rgba(80, 12, 12, 0.95) !important;
+  color: #ffd0d0 !important;
+  font-size: 6pt !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  cursor: pointer !important;
+  line-height: 1.2 !important;
+}
+#hermes-box-stop-cloudy:hover {
+  background: rgba(120, 20, 20, 1) !important;
+  color: #fff !important;
+}
+#hermes-box-chat .hermes-box-skills-row {
+  align-items: center !important;
+}

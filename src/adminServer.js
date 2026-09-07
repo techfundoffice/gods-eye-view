@@ -39,6 +39,8 @@ import { normalizePluginManifest } from './adminPluginRegistry.js';
 import { createAdminStore } from './adminStore.js';
 import { publicComposioError } from './composioAdminServer.js';
 import { createOpenRouterAdminSecret, resolveOpenRouterApiKey } from './openrouterAdminSecret.js';
+import { createHermesLiveBroadcastSecret } from './hermesLiveBroadcastSecret.js';
+import { createHermesLiveGeminiSession } from './hermesLiveGeminiSession.js';
 import { createGoogleApiSecret, verifyGoogleApiKey, verifyGoogleLibraryIntegrations, GOOGLE_API_LIBRARY_IDS, GOOGLE_API_LIBRARY_NAMES } from './googleApiLibraryServer.js';
 import { normalizeHermesYoutubeAdmin } from './hermesYoutubeAdmin.js';
 import { normalizeHomeVideoConfig } from './homeVideoModeration.js';
@@ -190,6 +192,7 @@ export function createAdminMiddleware({
   readManifest = readPluginManifest,
   version = '1.0.0',
   openrouterSecret = createOpenRouterAdminSecret(),
+  hermesLiveSecret = createHermesLiveBroadcastSecret(),
   googleSecret = createGoogleApiSecret(),
   commandRuntime = null,
   getGevBinding = () => ({}),
@@ -228,6 +231,7 @@ export function createAdminMiddleware({
   }
 
   const operatorConfigured = () => Boolean((replitAuth && replitAuth.configured) || auth.configured);
+  const hermesLiveSession = { active: false, updatedAt: '', lastAction: '' };
 
   /**
    * @param {object} req
@@ -818,7 +822,8 @@ export function createAdminMiddleware({
       if (first === 'google-library') {
         if (segments.length === 1 && req.method === 'GET') {
           const status=googleSecret.publicStatus();
-          sendJson(res,200,{...status,libraries:GOOGLE_API_LIBRARY_IDS.map(id=>({id,name:GOOGLE_API_LIBRARY_NAMES[id],active:false}))});
+          const gemini=hermesLiveSecret.publicStatus();
+          sendJson(res,200,{...status,gemini,libraries:GOOGLE_API_LIBRARY_IDS.map(id=>({id,name:GOOGLE_API_LIBRARY_NAMES[id],active:false}))});
           return;
         }
         if (segments[1] === 'verify' && req.method === 'POST') {
@@ -835,12 +840,149 @@ export function createAdminMiddleware({
             if (body.apiKey) googleSecret.setKey(body.apiKey,{isDemo:Boolean(body.isDemo),label:body.label});
             if (body.earthEngine && typeof body.earthEngine === 'object') googleSecret.setEarthEngine(body.earthEngine);
             if (body.immersive && typeof body.immersive === 'object') googleSecret.setImmersive(body.immersive);
-            sendJson(res,200,{...googleSecret.publicStatus(),libraries:GOOGLE_API_LIBRARY_IDS.map(id=>({id,name:GOOGLE_API_LIBRARY_NAMES[id],active:false}))});
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'geminiApiKey')) {
+              hermesLiveSecret.setKey(body.geminiApiKey);
+            }
+            const gemini=hermesLiveSecret.publicStatus();
+            sendJson(res,200,{...googleSecret.publicStatus(),gemini,libraries:GOOGLE_API_LIBRARY_IDS.map(id=>({id,name:GOOGLE_API_LIBRARY_NAMES[id],active:false}))});
           } catch(error) { sendJson(res,error.status||400,{error:{kind:'invalid',message:error.message}}); }
           return;
         }
         sendJson(res,405,{error:{kind:'method',message:'Use GET or POST'}}); return;
       }
+      if (first === 'hermes-live-broadcast') {
+        const session = hermesLiveSession;
+        const publicSession = () => ({ ...session });
+        if (segments.length === 1 && req.method === 'GET') {
+          const g = hermesLiveGemini.getStatus();
+          sendJson(res, 200, {
+            ...hermesLiveSecret.publicStatus(),
+            session: publicSession(),
+            state: g.phase || (session.active ? 'active' : 'idle'),
+            model: g.model || '',
+            transcript: hermesLiveTranscript || g.transcript || '',
+            lastError: hermesLiveLastError || g.lastError || '',
+            gemini: g,
+          });
+          return;
+        }
+        if (segments.length === 1 && req.method === 'POST') {
+          const body = await readJsonBody(req);
+          try {
+            if (!Object.prototype.hasOwnProperty.call(body || {}, 'apiKey')) {
+              const error = new Error('Provide an apiKey');
+              error.status = 400;
+              error.kind = 'invalid';
+              throw error;
+            }
+            hermesLiveSecret.setKey(body.apiKey);
+            sendJson(res, 200, { ...hermesLiveSecret.publicStatus(), session: publicSession() });
+          } catch (error) {
+            sendJson(res, error.status || 400, {
+              error: { kind: error.kind || 'invalid', message: error.message || 'Invalid Gemini API key' },
+            });
+          }
+          return;
+        }
+        if (segments.length === 2 && second === 'start' && req.method === 'POST') {
+          if (!hermesLiveSecret.publicStatus().present) {
+            sendJson(res, 400, { error: { kind: 'missing-key', message: 'Gemini API key required before starting Hermes Live Broadcast' } });
+            return;
+          }
+          session.active = true;
+          session.updatedAt = new Date().toISOString();
+          session.lastAction = 'start';
+          hermesLiveLastError = '';
+          hermesLiveTranscript = '';
+          const g = hermesLiveGemini.start();
+          console.info('[Hermes Live Broadcast] Gemini Live connecting', g?.model || '');
+          sendJson(res, 200, {
+            ...hermesLiveSecret.publicStatus(),
+            session: publicSession(),
+            state: g?.phase || 'connecting',
+            model: g?.model || '',
+            transcript: hermesLiveTranscript,
+            lastError: hermesLiveLastError || g?.lastError || '',
+          });
+          return;
+        }
+        if (segments.length === 2 && second === 'stop' && req.method === 'POST') {
+          session.active = false;
+          session.updatedAt = new Date().toISOString();
+          session.lastAction = 'stop';
+          try { hermesLiveGemini.stop(); } catch {}
+          console.info('[Hermes Live Broadcast] session stopped');
+          sendJson(res, 200, {
+            ...hermesLiveSecret.publicStatus(),
+            session: publicSession(),
+            state: 'stopped',
+            transcript: hermesLiveTranscript,
+            lastError: hermesLiveLastError,
+          });
+          return;
+        }
+        if (segments.length === 2 && second === 'frame' && req.method === 'POST') {
+          if (!session.active) {
+            sendJson(res, 400, { error: { kind: 'inactive', message: 'Hermes Live not active' } });
+            return;
+          }
+          const body = await readJsonBody(req);
+          try {
+            if (body?.jpeg) hermesLiveGemini.sendJpegFrame(body.jpeg);
+            if (body?.headline || body?.body || body?.place) {
+              hermesLiveGemini.sendSlideNarration({
+                headline: body.headline || '',
+                body: body.body || '',
+                place: body.place || '',
+              });
+            }
+            sendJson(res, 200, {
+              ok: true,
+              transcript: hermesLiveTranscript,
+              lastError: hermesLiveLastError,
+              gemini: hermesLiveGemini.getStatus(),
+            });
+          } catch (error) {
+            sendJson(res, 400, { error: { kind: 'frame', message: error.message || 'frame failed' } });
+          }
+          return;
+        }
+        if (segments.length === 2 && second === 'audio' && req.method === 'GET') {
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+            Connection: 'keep-alive',
+            'X-Accel-Buffering': 'no',
+          });
+          const send = (event, data) => {
+            try {
+              res.write(`event: ${event}\ndata: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`);
+            } catch {}
+          };
+          send('status', hermesLiveGemini.getStatus());
+          if (hermesLiveTranscript) send('transcript', { text: hermesLiveTranscript });
+          const client = {
+            readyState: 1,
+            send: (buf) => {
+              if (Buffer.isBuffer(buf)) send('pcm', buf.toString('base64'));
+              else if (typeof buf === 'string') send('message', buf);
+            },
+          };
+          hermesLiveGemini.addAudioClient(client);
+          const iv = setInterval(() => {
+            send('transcript', { text: hermesLiveTranscript, error: hermesLiveLastError });
+          }, 1000);
+          req.on('close', () => {
+            clearInterval(iv);
+            hermesLiveGemini.removeAudioClient(client);
+          });
+          return;
+        }
+
+        sendJson(res, 405, { error: { kind: 'method', message: 'Use GET or POST' } });
+        return;
+      }
+
       if (first === 'openrouter') {
         if (segments.length === 1 && req.method === 'GET') {
           sendJson(res, 200, openrouterSecret.publicStatus());

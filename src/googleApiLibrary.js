@@ -141,8 +141,8 @@ export function createGoogleApiLibrary({windowRef=globalThis,documentRef=globalT
   const s=normalizeGoogleLibrarySlash(command);
   const stop=/^(off|stop|end|disable|cancel|quit)$/i.test(String(request||'').trim());
   const pauseCityAutopilot=()=>{
+    // GEV_AP_BOOT_CITY_V1b: pause traveler without permanent gev:auto-pilot=off.
     try{windowRef.__gevAutoPilot?.stop?.();}catch{}
-    try{windowRef.sessionStorage?.setItem?.('gev:auto-pilot','off');}catch{}
   };
   if(s===GOOGLE_AUTOPILOT_COMMAND||s.startsWith('/autopilot-google-library')){
     pauseCityAutopilot();
