@@ -8071,8 +8071,10 @@ export default defineConfig(({ mode }) => {
         ignored: [
           '**/.local/**',
           '**/.gev-cache/**',
+          '**/.gev-logs/**',
           '**/.hermes/**',
           '**/.cache/**',
+          '**/public/screenshot-player/**',
         ],
       },
     },
