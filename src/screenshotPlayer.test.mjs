@@ -83,6 +83,7 @@ test('Screenshot Player provides separate Large and Fullscreen controls', () => 
     /data-home-video-size="fs"[^>]*title="Fullscreen"[^>]*aria-label="Fullscreen"[^>]*>F<\/button>/,
   );
   const css = readFileSync('style.css', 'utf8');
+  assert.match(css, /--gev-screenshot-player-lg:\s*960px/);
   assert.match(css, /#gev-screenshot-player\[data-size="lg"\]\s*\{[\s\S]*--gev-screenshot-player-lg/);
   assert.match(css, /#gev-screenshot-player\[data-size="fs"\]\s*\{/);
 });
