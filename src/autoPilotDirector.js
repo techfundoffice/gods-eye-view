@@ -1234,12 +1234,19 @@ export function createAutoPilotDirector(options = {}) {
           // On timeout, bump generation so the hung runEpisode sees !alive and dies,
           // then relaunch a fresh loop (finally will not clear running).
           {
-            const raced = await withTimeout(Promise.resolve().then(() => runEpisode(gen, plan)), 300000, "runEpisode");
+            // GEV_AP_HOP_BUDGET_VOICE_V1: 6.5m budget (was 5m) under dual-puppeteer load;
+            // timeout bubble keeps traveler/YouTuber voice instead of sterile soft-orbit.
+            const raced = await withTimeout(Promise.resolve().then(() => runEpisode(gen, plan)), 390000, "runEpisode");
             if (!alive(gen)) break;
             if (raced && raced.timedOut) {
               // GEV_AP_TIMEOUT_RECORD_VISIT_V1: still stamp the planned city so stall age
               // and garnish coverage advance even when runEpisode soft-locks.
-              try { bubble("Soft orbit — hop budget exceeded."); } catch { /* ignore */ }
+              try {
+                const city = plan?.city?.label || "the next stop";
+                const vibe = plan?.city?.vibe ? ` — ${plan.city.vibe}` : "";
+                const g = plan?.garnish?.traveler || plan?.garnish?.line || plan?.garnish?.id || "god-mode beat";
+                bubble(`Wrapping ${city}${vibe} after a long hop — ${g}. Next city incoming.`);
+              } catch { /* ignore */ }
               try { if (plan) recordVisit(plan); } catch { /* ignore */ }
               episode += 1;
               generation += 1;
@@ -1249,7 +1256,10 @@ export function createAutoPilotDirector(options = {}) {
               break;
             }
             heartbeatLeader();
-            if (raced) recordVisit(plan);
+            // GEV_AP_RECORD_SKIP_VISIT_V1: stamp visits for both lock-success (true)
+            // and lock-skip (false). Only undefined (!alive early-exit) skips the stamp
+            // so stall age + garnish coverage still advance after soft-miss hops.
+            if (raced === true || raced === false) recordVisit(plan);
             episode += 1;
           }
         } catch (err) {

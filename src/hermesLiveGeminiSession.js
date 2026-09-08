@@ -10,9 +10,10 @@ export const GEMINI_LIVE_WS =
 
 /** Prefer Live / native-audio models; fall back list tried on setup failure. */
 export const GEMINI_LIVE_MODELS = [
-  'models/gemini-2.5-flash-preview-native-audio-dialog',
-  'models/gemini-2.0-flash-live-001',
-  'models/gemini-live-2.5-flash-preview',
+  'models/gemini-2.5-flash-native-audio-latest',
+  'models/gemini-2.5-flash-native-audio-preview-12-2025',
+  'models/gemini-3.1-flash-live-preview',
+  'models/gemini-2.5-flash-native-audio-preview-09-2025',
 ];
 
 const HERMES_SYSTEM = `You are Hermes, on-air meteorologist for CCAI Weather / Gods Eye View.
@@ -100,7 +101,7 @@ export function createHermesLiveGeminiSession({
     // Some payloads nest transcription at turn level
     if (sc.modelTurn?.parts) {
       for (const part of sc.modelTurn.parts) {
-        if (part?.inlineData?.data && /audio\/pcm/i.test(part.inlineData.mimeType || 'audio/pcm')) {
+        if (part?.inlineData?.data && (/audio\/pcm/i.test(part.inlineData.mimeType || 'audio/pcm') || !part.inlineData.mimeType || /audio/i.test(part.inlineData.mimeType))) {
           const buf = Buffer.from(part.inlineData.data, 'base64');
           broadcastPcm(buf);
         }

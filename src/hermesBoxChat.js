@@ -2268,6 +2268,63 @@ export function initHermesBoxChat({
   const hermesLiveHome = createHermesLiveHomePlayer({ windowRef, documentRef, fetchImpl: windowRef?.fetch?.bind?.(windowRef) || fetch });
   try { windowRef.__gevHermesLiveHome = hermesLiveHome; } catch { /* ignore */ }
 
+  // Homepage default: auto-connect Hermes Live PCM (SSE) + ensure server session
+  // when Gemini key is present. Visitors hear narration without ADMIN START.
+  // Respect Stop Cloudy, but one click resumes (clears flag + unlocks AudioContext).
+  try {
+    const fetchHome = windowRef?.fetch?.bind?.(windowRef) || fetch;
+    const kickHermesLiveHome = async () => {
+      try {
+        // Public status GET also arms server auto-start when key present.
+        const st = await fetchHome('/api/admin/hermes-live-broadcast', {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        }).then((r) => r.json()).catch(() => ({}));
+        if (st?.present === false) {
+          hermesLiveHome?.paintTranscript?.('HERMES LIVE · key required (ADMIN)');
+          return;
+        }
+        // If operator cookie present, also POST start (idempotent with server ensure).
+        if (!st?.active && !st?.session?.active) {
+          try {
+            await fetchHome('/api/admin/hermes-live-broadcast/start', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', 'X-GEV-Admin': '1', Accept: 'application/json' },
+              body: '{}',
+            });
+          } catch { /* visitors without admin cookie still get public SSE */ }
+        }
+        hermesLiveHome?.start?.();
+        try { hermesLiveHome?.unlockAudio?.(); } catch { /* ignore */ }
+      } catch { /* ignore */ }
+    };
+    const cloudyStopped = storage?.getItem?.('gev:cloudy-stopped') === '1';
+    if (!cloudyStopped) {
+      windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 900);
+      // Retry once after Vite / Gemini connect settle.
+      windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 4500);
+    } else {
+      // Prior STOP Cloudy: do not autoplay, but one gesture resumes Live audio.
+      const resumeOnce = () => {
+        try { storage?.setItem?.('gev:cloudy-stopped', '0'); } catch { /* ignore */ }
+        void kickHermesLiveHome();
+        try { hermesLiveHome?.unlockAudio?.(); } catch { /* ignore */ }
+      };
+      const events = ['pointerdown', 'keydown', 'touchstart', 'click'];
+      const onGesture = () => {
+        for (const ev of events) {
+          try { windowRef?.removeEventListener?.(ev, onGesture, true); } catch { /* ignore */ }
+        }
+        resumeOnce();
+      };
+      for (const ev of events) {
+        try { windowRef?.addEventListener?.(ev, onGesture, { capture: true, once: true, passive: true }); } catch { /* ignore */ }
+      }
+      hermesLiveHome?.paintTranscript?.('HERMES LIVE · tap once to resume audio');
+    }
+  } catch { /* ignore */ }
+
   const stopCloudyAll = (reason = 'stop-button') => {
     try { hermesLiveHome?.stop?.(); } catch { /* ignore */ }
     try { void windowRef?.fetch?.('/api/admin/hermes-live-broadcast/stop', { method: 'POST', headers: { 'X-GEV-Admin': '1', 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {}); } catch { /* ignore */ }

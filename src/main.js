@@ -222,6 +222,32 @@ void imageLibrary;
 const hermesAgentCard = initHermesAgentCard();
 const hermesBoxChat = initHermesBoxChat();
 void hermesBoxChat;
+// GEV_AP_MISSING_DIRECTOR_RELOAD_V1: when HMR/OOM drops hermesBoxChat, in-director
+// stall/sess watchdogs die with it (hasAp=false, sess=on). Soft-reload after ~90s.
+try {
+  if (!window.__gevApMissingDirectorWatch) {
+    window.__gevApMissingDirectorWatch = 1;
+    let missingSince = 0;
+    window.setInterval(() => {
+      try {
+        const sess = window.sessionStorage?.getItem?.('gev:auto-pilot');
+        if (sess !== 'on') { missingSince = 0; return; }
+        if (window.__gevAutoPilot) { missingSince = 0; return; }
+        const now = Date.now();
+        if (!missingSince) missingSince = now;
+        if (now - missingSince < 90000) return;
+        const key = 'gev:ap-missing-reload-at';
+        const last = Number(window.sessionStorage.getItem(key) || 0);
+        if (last && now - last < 300000) return; // at most once / 5 min
+        window.sessionStorage.setItem(key, String(now));
+        const u = new URL(window.location.href);
+        u.searchParams.set('owboot', String(now));
+        window.location.replace(u.toString());
+      } catch { /* ignore */ }
+    }, 15000);
+  }
+} catch { /* ignore */ }
+
 const broadcastLowerThird = initBroadcastLowerThird();
 void broadcastLowerThird;
 const youtubeHomepageInteraction = initYoutubeHomepageInteraction({

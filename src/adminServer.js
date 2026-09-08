@@ -22,6 +22,8 @@
  * @module adminServer
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   ADMIN_SESSION_COOKIE,
   ADMIN_SESSION_TTL_MS,
@@ -232,6 +234,102 @@ export function createAdminMiddleware({
 
   const operatorConfigured = () => Boolean((replitAuth && replitAuth.configured) || auth.configured);
   const hermesLiveSession = { active: false, updatedAt: '', lastAction: '' };
+  let hermesLiveTranscript = '';
+  let hermesLiveLastError = '';
+  const hermesLiveGemini = createHermesLiveGeminiSession({
+    getApiKey: () => hermesLiveSecret.resolvedKey(),
+    onTranscript: (txt, meta) => {
+      hermesLiveTranscript = (meta && meta.full) || txt || hermesLiveTranscript;
+    },
+    onError: (e) => { hermesLiveLastError = String(e || ''); },
+    onStatus: () => {},
+  });
+
+  let hermesLiveSlideTimer = null;
+  let hermesLiveSlideIndex = 0;
+
+  function stopHermesLiveSlideshow() {
+    if (hermesLiveSlideTimer) {
+      clearInterval(hermesLiveSlideTimer);
+      hermesLiveSlideTimer = null;
+    }
+  }
+
+  function readScreenshotPlaylist() {
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(process.cwd(), '.gev-cache', 'screenshot-player.json'), 'utf8'));
+      return Array.isArray(raw?.playlist) ? raw.playlist : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function feedHermesLiveSlide() {
+    try {
+      const playlist = readScreenshotPlaylist();
+      if (!playlist.length || !hermesLiveGemini?.isActive?.()) return;
+      const item = playlist[hermesLiveSlideIndex % playlist.length];
+      hermesLiveSlideIndex += 1;
+      const rel = String(item.url || '').replace(/^\/+/, '');
+      let buf = null;
+      for (const base of ['public', 'dist']) {
+        try {
+          buf = fs.readFileSync(path.join(process.cwd(), base, rel));
+          break;
+        } catch { /* try next */ }
+      }
+      const mime = /\.png$/i.test(rel) ? 'image/png' : 'image/jpeg';
+      if (buf) {
+        hermesLiveGemini.sendJpegFrame(buf.toString('base64'), mime);
+      }
+      hermesLiveGemini.sendSlideNarration({
+        headline: item.title || '',
+        body: item.title || '',
+        place: '',
+      });
+      console.info('[Hermes Live Broadcast] fed slide', item.id || hermesLiveSlideIndex, item.title || '');
+    } catch (error) {
+      console.warn('[Hermes Live Broadcast] slide feed failed:', error?.message || error);
+    }
+  }
+
+  function startHermesLiveSlideshow() {
+    stopHermesLiveSlideshow();
+    hermesLiveSlideIndex = 0;
+    // Wait briefly for Gemini setupComplete, then feed; then every 8s
+    setTimeout(() => { try { feedHermesLiveSlide(); } catch {} }, 2500);
+    hermesLiveSlideTimer = setInterval(() => { try { feedHermesLiveSlide(); } catch {} }, 8000);
+  }
+
+  /** Homepage default: arm Live when a Gemini key is present (no ADMIN click). */
+  function ensureHermesLiveHomeDefault(reason = 'boot') {
+    try {
+      if (!hermesLiveSecret.publicStatus().present) return { ok: false, reason: 'missing-key' };
+      // Honor explicit ADMIN/home STOP until START or process restart.
+      if (hermesLiveSession.lastAction === 'stop' && reason !== 'boot') {
+        return { ok: false, reason: 'operator-stopped' };
+      }
+      if (hermesLiveSession.active && hermesLiveGemini?.isActive?.()) {
+        return { ok: true, already: true, reason };
+      }
+      hermesLiveSession.active = true;
+      hermesLiveSession.updatedAt = new Date().toISOString();
+      hermesLiveSession.lastAction = `auto-${reason}`;
+      hermesLiveLastError = '';
+      hermesLiveTranscript = '';
+      const g = hermesLiveGemini.start();
+      try { startHermesLiveSlideshow(); } catch { /* ignore */ }
+      console.info('[Hermes Live Broadcast] homepage default auto-start', reason, g?.model || '');
+      return { ok: true, reason, model: g?.model || '' };
+    } catch (error) {
+      console.warn('[Hermes Live Broadcast] auto-start failed:', error?.message || error);
+      return { ok: false, error: String(error?.message || error) };
+    }
+  }
+  // Defer so secret file / playlist are ready after Vite middleware mounts.
+  setTimeout(() => { try { ensureHermesLiveHomeDefault('boot'); } catch { /* ignore */ } }, 1800);
+
+
 
   /**
    * @param {object} req
@@ -483,6 +581,59 @@ export function createAdminMiddleware({
         res.setHeader('Set-Cookie', serializeAdminCookie('', 0, requiresSecureCookie(req)));
         sendJson(res, 200, { configured: true, authenticated: false, mcpEnabled: auth.mcpEnabled() });
         return;
+      }
+
+      // Public homepage listen path for Hermes Live (status + PCM SSE only).
+      // Mutating routes (start/stop/key/frame) stay behind the operator gate below.
+      if (first === 'hermes-live-broadcast' && (req.method === 'GET' || req.method === 'HEAD')) {
+        const session = hermesLiveSession;
+        const publicSession = () => ({ ...session });
+        if (segments.length === 1) {
+          const g = hermesLiveGemini.getStatus();
+          sendJson(res, 200, {
+            ...hermesLiveSecret.publicStatus(),
+            session: publicSession(),
+            state: g.phase || (session.active ? 'active' : 'idle'),
+            model: g.model || '',
+            transcript: hermesLiveTranscript || g.transcript || '',
+            lastError: hermesLiveLastError || g.lastError || '',
+            gemini: g,
+            homeDefault: true,
+          });
+          return;
+        }
+        if (segments.length === 2 && second === 'audio') {
+          try { ensureHermesLiveHomeDefault('audio-sse'); } catch { /* ignore */ }
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+            Connection: 'keep-alive',
+            'X-Accel-Buffering': 'no',
+          });
+          const send = (event, data) => {
+            try {
+              res.write(`event: ${event}\ndata: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`);
+            } catch { /* ignore */ }
+          };
+          send('status', hermesLiveGemini.getStatus());
+          if (hermesLiveTranscript) send('transcript', { text: hermesLiveTranscript });
+          const client = {
+            readyState: 1,
+            send: (buf) => {
+              if (Buffer.isBuffer(buf)) send('pcm', buf.toString('base64'));
+              else if (typeof buf === 'string') send('message', buf);
+            },
+          };
+          hermesLiveGemini.addAudioClient(client);
+          const iv = setInterval(() => {
+            send('transcript', { text: hermesLiveTranscript, error: hermesLiveLastError });
+          }, 1000);
+          req.on('close', () => {
+            clearInterval(iv);
+            hermesLiveGemini.removeAudioClient(client);
+          });
+          return;
+        }
       }
 
       // Everything past this point is operator-only.
@@ -895,6 +1046,7 @@ export function createAdminMiddleware({
           hermesLiveLastError = '';
           hermesLiveTranscript = '';
           const g = hermesLiveGemini.start();
+          try { startHermesLiveSlideshow(); } catch {}
           console.info('[Hermes Live Broadcast] Gemini Live connecting', g?.model || '');
           sendJson(res, 200, {
             ...hermesLiveSecret.publicStatus(),
@@ -910,6 +1062,7 @@ export function createAdminMiddleware({
           session.active = false;
           session.updatedAt = new Date().toISOString();
           session.lastAction = 'stop';
+          try { stopHermesLiveSlideshow(); } catch {}
           try { hermesLiveGemini.stop(); } catch {}
           console.info('[Hermes Live Broadcast] session stopped');
           sendJson(res, 200, {

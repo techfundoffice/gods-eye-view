@@ -1,8 +1,6 @@
 /**
- * Chunk 1 client controller for Hermes Live Broadcast.
- *
- * This deliberately arms a server-side session only. Gemini WebSocket,
- * capture, JPEG, and PCM work belongs to later chunks.
+ * Client controller for Hermes Live Broadcast.
+ * Arms the server Gemini Live session; PCM plays via hermesLiveHomePlayer SSE.
  */
 
 const DEFAULT_STATUS = {
@@ -12,6 +10,9 @@ const DEFAULT_STATUS = {
   updatedAt: '',
   active: false,
   state: 'idle',
+  model: '',
+  transcript: '',
+  lastError: '',
 };
 
 function apiFromFetch(fetchImpl = globalThis.fetch) {
@@ -63,17 +64,29 @@ export function createHermesLiveBroadcastController({ client, fetchImpl } = {}) 
     }
   }
 
-  async function getStatus() {
-    const payload = await api.status();
+  function mergeStatus(payload = {}) {
     const session = payload?.session || {};
+    const gemini = payload?.gemini || {};
+    const active = Boolean(session.active ?? payload?.active);
+    const state = payload?.state
+      || gemini?.phase
+      || (active ? 'live' : 'idle');
     status = {
       ...DEFAULT_STATUS,
       ...payload,
-      active: Boolean(session.active ?? payload?.active),
-      state: session.active ? 'armed (chunk1 — capture/WS next)' : (payload?.state || 'idle'),
+      active,
+      state,
+      model: payload?.model || gemini?.model || '',
+      transcript: payload?.transcript || gemini?.transcript || '',
+      lastError: payload?.lastError || gemini?.lastError || '',
       session,
+      gemini,
     };
     return { ...status };
+  }
+
+  async function getStatus() {
+    return mergeStatus(await api.status());
   }
 
   async function start() {
@@ -84,35 +97,17 @@ export function createHermesLiveBroadcastController({ client, fetchImpl } = {}) 
       error.kind = 'missing-key';
       throw error;
     }
-    const payload = await api.start();
-    const session = payload?.session || {};
-    status = {
-      ...current,
-      ...payload,
-      active: true,
-      state: 'armed (chunk1 — capture/WS next)',
-      session: { ...session, active: true },
-    };
-    return { ...status };
+    return mergeStatus(await api.start());
   }
 
   async function stop() {
     clearTimers();
     try {
-      const payload = await api.stop();
-      const session = payload?.session || {};
-      status = {
-        ...status,
-        ...payload,
-        active: false,
-        state: 'stopped',
-        session: { ...session, active: false },
-      };
+      return mergeStatus(await api.stop());
     } catch (error) {
       status = { ...status, active: false, state: 'stopped' };
       throw error;
     }
-    return { ...status };
   }
 
   return { start, stop, getStatus };

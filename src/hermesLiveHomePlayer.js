@@ -1,7 +1,10 @@
 /**
- * Home-page Hermes Live player: PCM from /api/admin/hermes-live-broadcast/audio
+ * Hermes Live player: PCM from /api/admin/hermes-live-broadcast/audio (SSE)
  * + Screenshot Player JPEG ~1 FPS + ticker transcript sync.
- * GEV_HERMES_LIVE_HOME_V1
+ * Works in ADMIN (Hermes Live pane) and on the home page.
+ * GEV_HERMES_LIVE_HOME_V2
+ * GEV_HERMES_LIVE_HOME_DEFAULT_V1 — homepage auto-start safe / re-entrant
+ * GEV_HERMES_LIVE_HOME_AUDIO_UNLOCK_V2 — queue PCM until gesture; tap chip unlocks
  */
 export function createHermesLiveHomePlayer({
   windowRef = typeof window !== 'undefined' ? window : null,
@@ -16,28 +19,38 @@ export function createHermesLiveHomePlayer({
   let pollTimer = null;
   let lastTranscript = '';
   let active = false;
+  let pcmBytes = 0;
+  let playlistCache = [];
+  let playlistIndex = 0;
+  let audioUnlocked = false;
+  let pendingPcm = [];
+  const PENDING_PCM_MAX = 24; // ~0.5–1s of Live chunks
+  let unlockUiEl = null;
+  let unlockWired = false;
 
   function tickerNodes() {
     const d = documentRef;
     if (!d) return [];
     const ids = [
+      'gev-screenshot-player-ticker',
       'live-news-ticker-content',
       'screenshot-player-status-ticker',
       'screenshot-player-ticker',
       'weather-desk-ticker',
       'weather-desk-status-ticker',
+      'admin-hermes-live-broadcast-status',
     ];
     const nodes = [];
     for (const id of ids) {
       const el = d.getElementById(id);
       if (el) nodes.push(el);
     }
-    // class-based fallbacks
     for (const sel of [
       '.live-news-ticker-content',
       '.screenshot-player-status-ticker',
       '.weather-desk-ticker',
       '[data-role="screenshot-status-ticker"]',
+      '.admin-hermes-live-broadcast-message',
     ]) {
       d.querySelectorAll?.(sel)?.forEach?.((el) => nodes.push(el));
     }
@@ -49,14 +62,24 @@ export function createHermesLiveHomePlayer({
     if (!t) return;
     lastTranscript = t;
     const line = `HERMES LIVE · ${t}`;
+    documentRef?.querySelectorAll?.('.gev-screenshot-player-ticker-text')?.forEach?.((el) => {
+      try { el.textContent = line; } catch { /* ignore */ }
+    });
     for (const el of tickerNodes()) {
       try {
-        el.textContent = line;
+        if (el.id === 'gev-screenshot-player-ticker') {
+          el.querySelectorAll?.('.gev-screenshot-player-ticker-text')?.forEach?.((span) => { span.textContent = line; });
+        } else if (el.id === 'admin-hermes-live-broadcast-status') {
+          /* keep LIVE status line; transcript goes to message */
+        } else {
+          el.textContent = line;
+          el.hidden = false;
+        }
         el.setAttribute?.('data-hermes-live-transcript', '1');
       } catch { /* ignore */ }
     }
     try {
-      windowRef?.dispatchEvent?.(new CustomEvent('gev:hermes-live-transcript', { detail: { text: t } }));
+      windowRef?.dispatchEvent?.(new CustomEvent('gev:hermes-live-transcript', { detail: { text: t, pcmBytes } }));
     } catch { /* ignore */ }
   }
 
@@ -64,18 +87,66 @@ export function createHermesLiveHomePlayer({
     if (audioCtx) return audioCtx;
     const AC = windowRef?.AudioContext || windowRef?.webkitAudioContext;
     if (!AC) return null;
-    audioCtx = new AC({ sampleRate: 24000 });
+    try {
+      audioCtx = new AC({ sampleRate: 24000 });
+    } catch {
+      try { audioCtx = new AC(); } catch { audioCtx = null; }
+    }
     nextTime = 0;
     return audioCtx;
   }
 
-  function playPcm16(arrayBuffer) {
+  function showUnlockUi(needed) {
+    const d = documentRef;
+    if (!d) return;
+    if (!needed) {
+      try { unlockUiEl?.remove?.(); } catch { /* ignore */ }
+      unlockUiEl = null;
+      return;
+    }
+    if (unlockUiEl && d.body?.contains?.(unlockUiEl)) return;
+    const btn = d.createElement('button');
+    btn.type = 'button';
+    btn.id = 'gev-hermes-live-unmute';
+    btn.className = 'gev-hermes-live-unmute';
+    btn.textContent = 'Tap for Hermes Live audio';
+    btn.setAttribute('aria-label', 'Enable Hermes Live audio');
+    btn.style.cssText = [
+      'position:fixed', 'left:50%', 'bottom:88px', 'transform:translateX(-50%)',
+      'z-index:2147483000', 'padding:10px 16px', 'border-radius:999px',
+      'border:1px solid rgba(120,220,255,.55)', 'background:rgba(6,18,32,.92)',
+      'color:#d7f6ff', 'font:600 13px/1.2 Inter,system-ui,sans-serif',
+      'cursor:pointer', 'box-shadow:0 8px 28px rgba(0,0,0,.45)',
+      'backdrop-filter:blur(8px)',
+    ].join(';');
+    btn.addEventListener('click', (ev) => {
+      try { ev.preventDefault(); ev.stopPropagation(); } catch { /* ignore */ }
+      void unlockAudioNow(true);
+    }, true);
+    try { d.body?.appendChild?.(btn); } catch { /* ignore */ }
+    unlockUiEl = btn;
+  }
+
+  function markAudioUnlocked() {
+    if (!audioUnlocked) return;
+    showUnlockUi(false);
+  }
+
+  function enqueuePcm(arrayBuffer) {
+    if (!arrayBuffer || !arrayBuffer.byteLength) return;
+    pendingPcm.push(arrayBuffer.slice(0));
+    while (pendingPcm.length > PENDING_PCM_MAX) pendingPcm.shift();
+  }
+
+  function schedulePcm16(arrayBuffer) {
     const ctx = ensureAudio();
-    if (!ctx || !arrayBuffer) return;
-    if (ctx.state === 'suspended') void ctx.resume();
+    if (!ctx || !arrayBuffer) return false;
+    if (ctx.state === 'suspended') return false;
     const view = new DataView(arrayBuffer);
-    const samples = view.byteLength / 2;
-    if (samples < 1) return;
+    const samples = Math.floor(view.byteLength / 2);
+    if (samples < 1) return false;
+    pcmBytes += samples * 2;
+    // Always decode as 24 kHz Live PCM; browser may resample the buffer.
     const buffer = ctx.createBuffer(1, samples, 24000);
     const ch = buffer.getChannelData(0);
     for (let i = 0; i < samples; i++) {
@@ -85,15 +156,85 @@ export function createHermesLiveHomePlayer({
     src.buffer = buffer;
     src.connect(ctx.destination);
     const now = ctx.currentTime;
-    if (nextTime < now + 0.05) nextTime = now + 0.05;
+    if (nextTime < now + 0.04) nextTime = now + 0.04;
     src.start(nextTime);
     nextTime += buffer.duration;
+    return true;
+  }
+
+  function flushPendingPcm() {
+    if (!pendingPcm.length) return;
+    const queued = pendingPcm.splice(0, pendingPcm.length);
+    for (const buf of queued) {
+      if (!schedulePcm16(buf)) {
+        // Still locked — put remainder back.
+        pendingPcm = queued.slice(queued.indexOf(buf)).concat(pendingPcm);
+        break;
+      }
+    }
+  }
+
+  function playPcm16(arrayBuffer) {
+    if (!arrayBuffer) return;
+    // Count arrival even before unlock so UI can prompt.
+    if (!audioUnlocked) {
+      enqueuePcm(arrayBuffer);
+      showUnlockUi(true);
+      return;
+    }
+    if (!schedulePcm16(arrayBuffer)) {
+      enqueuePcm(arrayBuffer);
+      showUnlockUi(true);
+      audioUnlocked = false;
+    } else {
+      markAudioUnlocked();
+    }
+  }
+
+  async function unlockAudioNow(fromGesture = false) {
+    try {
+      const ctx = ensureAudio();
+      if (!ctx) return false;
+      if (ctx.state === 'suspended') {
+        try { await ctx.resume(); } catch { /* ignore */ }
+      }
+      // Nudge autoplay policy with a tiny silent buffer on a real gesture.
+      if (fromGesture || ctx.state === 'running') {
+        try {
+          const silent = ctx.createBuffer(1, 1, ctx.sampleRate || 24000);
+          const src = ctx.createBufferSource();
+          src.buffer = silent;
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch { /* ignore */ }
+      }
+      if (ctx.state === 'running') {
+        audioUnlocked = true;
+        nextTime = ctx.currentTime + 0.05;
+        flushPendingPcm();
+        markAudioUnlocked();
+        try {
+          windowRef?.dispatchEvent?.(new CustomEvent('gev:hermes-live-audio-unlocked', {
+            detail: { pcmBytes },
+          }));
+        } catch { /* ignore */ }
+        return true;
+      }
+      showUnlockUi(true);
+      return false;
+    } catch {
+      return false;
+    }
   }
 
   function captureScreenshotJpeg() {
     const d = documentRef;
     if (!d) return null;
     const candidates = [
+      '#gev-screenshot-player img',
+      '#gev-screenshot-player canvas',
+      '#gev-screenshot-player-mount img',
+      '#gev-screenshot-player-mount canvas',
       '#screenshot-player img',
       '#screenshot-player canvas',
       '.screenshot-player img',
@@ -101,6 +242,7 @@ export function createHermesLiveHomePlayer({
       '[data-screenshot-player] img',
       '[data-screenshot-player] canvas',
       '#admin-screenshot-player img',
+      '.admin-screenshot-player-thumb',
       'img.screenshot-player-frame',
     ];
     let el = null;
@@ -129,6 +271,15 @@ export function createHermesLiveHomePlayer({
 
   function slideText() {
     const d = documentRef;
+    const fromApi = windowRef?.__gevScreenshotPlayer?.getCurrent?.();
+    if (fromApi) {
+      return {
+        headline: fromApi.headline || fromApi.title || '',
+        body: fromApi.title || '',
+        place: fromApi.place || '',
+        url: fromApi.url || '',
+      };
+    }
     if (!d) return {};
     const headline =
       d.querySelector('#screenshot-player-headline, .screenshot-player-headline, [data-screenshot-headline]')?.textContent ||
@@ -138,13 +289,62 @@ export function createHermesLiveHomePlayer({
       d.querySelector('#screenshot-player-body, .screenshot-player-body, [data-screenshot-body]')?.textContent ||
       d.querySelector('#weather-desk-ticker, .weather-desk-ticker, .screenshot-player-status-ticker')?.textContent ||
       '';
-    return { headline: headline.trim(), body: body.trim() };
+    return { headline: headline.trim(), body: body.trim(), place: '', url: '' };
+  }
+
+  async function refreshPlaylist() {
+    if (!fetchImpl) return;
+    try {
+      const r = await fetchImpl('/api/screenshot-player', {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-GEV-Admin': '1' },
+      });
+      const j = await r.json().catch(() => ({}));
+      const list = j?.playlist || j?.items || [];
+      if (Array.isArray(list) && list.length) playlistCache = list;
+    } catch { /* ignore */ }
+  }
+
+  async function jpegFromUrl(url) {
+    if (!fetchImpl || !url || !documentRef) return null;
+    try {
+      const r = await fetchImpl(url, { credentials: 'same-origin' });
+      if (!r.ok) return null;
+      const blob = await r.blob();
+      const bmp = await createImageBitmap(blob);
+      const c = documentRef.createElement('canvas');
+      const w = Math.min(bmp.width, 1280);
+      const h = Math.round((bmp.height / bmp.width) * w);
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      bmp.close?.();
+      return c.toDataURL('image/jpeg', 0.72);
+    } catch {
+      return null;
+    }
   }
 
   async function postFrame() {
     if (!fetchImpl || !active) return;
-    const dataUrl = captureScreenshotJpeg();
-    const slide = slideText();
+    let dataUrl = captureScreenshotJpeg();
+    let slide = slideText();
+    if (!dataUrl) {
+      if (!playlistCache.length) await refreshPlaylist();
+      if (playlistCache.length) {
+        const item = playlistCache[playlistIndex % playlistCache.length];
+        playlistIndex += 1;
+        slide = {
+          headline: item.title || '',
+          body: item.title || '',
+          place: '',
+          url: item.url || '',
+        };
+        dataUrl = await jpegFromUrl(item.url);
+      } else if (slide.url) {
+        dataUrl = await jpegFromUrl(slide.url);
+      }
+    }
     try {
       await fetchImpl('/api/admin/hermes-live-broadcast/frame', {
         method: 'POST',
@@ -152,8 +352,9 @@ export function createHermesLiveHomePlayer({
         headers: { 'Content-Type': 'application/json', 'X-GEV-Admin': '1', Accept: 'application/json' },
         body: JSON.stringify({
           jpeg: dataUrl || '',
-          headline: slide.headline,
-          body: slide.body,
+          headline: slide.headline || '',
+          body: slide.body || '',
+          place: slide.place || '',
         }),
       });
     } catch { /* ignore */ }
@@ -175,12 +376,13 @@ export function createHermesLiveHomePlayer({
   function connectSse() {
     if (!windowRef?.EventSource) return;
     try {
+      try { ws?.close?.(); } catch { /* ignore */ }
       const es = new windowRef.EventSource('/api/admin/hermes-live-broadcast/audio');
-      ws = es; // reuse slot for close
+      ws = es;
       es.addEventListener('pcm', (ev) => {
         try {
           const bin = Uint8Array.from(atob(ev.data), (c) => c.charCodeAt(0));
-          playPcm16(bin.buffer);
+          playPcm16(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));
         } catch { /* ignore */ }
       });
       es.addEventListener('transcript', (ev) => {
@@ -203,44 +405,53 @@ export function createHermesLiveHomePlayer({
   }
 
   function connectAudioWs() {
-    // Prefer SSE (works through most proxies); WS path optional later
     connectSse();
-    return;
+  }
 
-    if (!WebSocketImpl || !windowRef?.location) return;
-    const proto = windowRef.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${windowRef.location.host}/api/admin/hermes-live-broadcast/audio`;
-    try { ws?.close?.(); } catch { /* ignore */ }
-    ws = new WebSocketImpl(url);
-    ws.binaryType = 'arraybuffer';
-    ws.onmessage = (ev) => {
-      if (typeof ev.data === 'string') {
-        try {
-          const msg = JSON.parse(ev.data);
-          if (msg.transcript) paintTranscript(msg.transcript);
-          if (msg.error) paintTranscript(`ERROR · ${msg.error}`);
-        } catch { /* ignore */ }
-        return;
-      }
-      playPcm16(ev.data);
+  function unlockAudioOnce() {
+    // Eager create is fine, but do not mark unlocked until running after a gesture.
+    try { ensureAudio(); } catch { /* ignore */ }
+    void unlockAudioNow(false);
+    if (unlockWired) return;
+    unlockWired = true;
+    const events = ['pointerdown', 'keydown', 'touchstart', 'click'];
+    const onGesture = () => {
+      void unlockAudioNow(true);
     };
-    ws.onerror = () => paintTranscript('ERROR · audio socket');
+    for (const ev of events) {
+      try { windowRef?.addEventListener?.(ev, onGesture, { capture: true, passive: true }); } catch { /* ignore */ }
+    }
+    // Keep listeners: browsers can re-suspend; chip also unlocks on click.
   }
 
   function start() {
+    if (active) {
+      // Re-entrant: keep timers, refresh SSE + audio unlock.
+      unlockAudioOnce();
+      connectAudioWs();
+      void pollStatus();
+      return { ok: true, already: true };
+    }
     active = true;
+    pcmBytes = 0;
+    playlistIndex = 0;
     ensureAudio();
+    unlockAudioOnce();
     connectAudioWs();
-    void postFrame();
+    void refreshPlaylist().then(() => postFrame());
     void pollStatus();
-    frameTimer = windowRef?.setInterval?.(() => { void postFrame(); }, 1000) || null;
+    frameTimer = windowRef?.setInterval?.(() => { void postFrame(); }, 8000) || null;
     pollTimer = windowRef?.setInterval?.(() => { void pollStatus(); }, 1500) || null;
     paintTranscript('HERMES LIVE · connecting…');
+    if (!audioUnlocked) showUnlockUi(true);
     return { ok: true };
   }
 
   function stop() {
     active = false;
+    audioUnlocked = false;
+    pendingPcm = [];
+    showUnlockUi(false);
     try { windowRef?.clearInterval?.(frameTimer); } catch { /* ignore */ }
     try { windowRef?.clearInterval?.(pollTimer); } catch { /* ignore */ }
     frameTimer = null;
@@ -249,10 +460,19 @@ export function createHermesLiveHomePlayer({
     ws = null;
     try { audioCtx?.close?.(); } catch { /* ignore */ }
     audioCtx = null;
-    return { ok: true, stopped: true };
+    nextTime = 0;
+    return { ok: true, stopped: true, pcmBytes };
   }
 
-  return { start, stop, paintTranscript, getLastTranscript: () => lastTranscript };
+  return {
+    start,
+    stop,
+    unlockAudio: () => unlockAudioNow(true),
+    paintTranscript,
+    getLastTranscript: () => lastTranscript,
+    getPcmBytes: () => pcmBytes,
+    isAudioUnlocked: () => audioUnlocked,
+  };
 }
 
 export default createHermesLiveHomePlayer;
