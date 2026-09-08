@@ -4,14 +4,19 @@
  * @module screenshotPlayer
  */
 
-import { FLOAT_SIZES, SIZES, normalizeSize } from './homeVideo.js';
-
 export const SCREENSHOT_PLAYER_ROOT_ID = 'gev-screenshot-player';
 export const SCREENSHOT_PLAYER_API = '/api/screenshot-player';
 export const SCREENSHOT_PLAYER_DEFAULT_SIZE = 'sm';
 export const SCREENSHOT_PLAYER_STORAGE_KEY = 'gev:screenshot-player:v1';
 export const SCREENSHOT_PLAYER_UPDATED_EVENT = 'gev:screenshot-player-updated';
 export const SCREENSHOT_PLAYER_REFRESH_MS = 2_000;
+export const SCREENSHOT_PLAYER_FLOAT_SIZES = Object.freeze(['sm', 'md', 'lg']);
+export const SCREENSHOT_PLAYER_SIZES = Object.freeze([...SCREENSHOT_PLAYER_FLOAT_SIZES, 'fs']);
+
+export function normalizeScreenshotSize(value) {
+  const size = String(value ?? '').trim().toLowerCase();
+  return SCREENSHOT_PLAYER_SIZES.includes(size) ? size : SCREENSHOT_PLAYER_DEFAULT_SIZE;
+}
 
 let mountedController = null;
 
@@ -19,8 +24,8 @@ export function readScreenshotSize(storage = globalThis.localStorage) {
   try {
     const raw = JSON.parse(storage?.getItem(SCREENSHOT_PLAYER_STORAGE_KEY) || '{}');
     if (!raw?.size) return SCREENSHOT_PLAYER_DEFAULT_SIZE;
-    const size = normalizeSize(raw?.size);
-    return FLOAT_SIZES.includes(size) ? size : SCREENSHOT_PLAYER_DEFAULT_SIZE;
+    const size = normalizeScreenshotSize(raw?.size);
+    return SCREENSHOT_PLAYER_FLOAT_SIZES.includes(size) ? size : SCREENSHOT_PLAYER_DEFAULT_SIZE;
   } catch {
     return SCREENSHOT_PLAYER_DEFAULT_SIZE;
   }
@@ -45,7 +50,7 @@ function readStoredPreferences(storage) {
 }
 
 export function writeScreenshotSize(size, storage = globalThis.localStorage) {
-  if (!FLOAT_SIZES.includes(size)) return;
+  if (!SCREENSHOT_PLAYER_FLOAT_SIZES.includes(size)) return;
   try {
     storage?.setItem(SCREENSHOT_PLAYER_STORAGE_KEY, JSON.stringify({
       ...readStoredPreferences(storage),
@@ -332,17 +337,17 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   };
 
   const setSize = async (next) => {
-    const wanted = normalizeSize(next);
-    if (!SIZES.includes(wanted)) return;
-    if (wanted === 'lg') {
+    const wanted = normalizeScreenshotSize(next);
+    if (!SCREENSHOT_PLAYER_SIZES.includes(wanted)) return;
+    if (wanted === 'fs') {
       if (typeof root.requestFullscreen !== 'function') {
         setStatus('This browser does not offer fullscreen here', 'warn');
         return;
       }
-      previousFloatSize = FLOAT_SIZES.includes(size) ? size : SCREENSHOT_PLAYER_DEFAULT_SIZE;
+      previousFloatSize = SCREENSHOT_PLAYER_FLOAT_SIZES.includes(size) ? size : SCREENSHOT_PLAYER_DEFAULT_SIZE;
       try {
         await root.requestFullscreen();
-        size = 'lg';
+        size = 'fs';
       } catch {
         setStatus('Fullscreen was refused by the browser', 'warn');
         return;
@@ -372,7 +377,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   };
 
   const onFullscreenChange = () => {
-    if (doc.fullscreenElement === root || size !== 'lg') return;
+    if (doc.fullscreenElement === root || size !== 'fs') return;
     size = previousFloatSize;
     renderSize();
   };

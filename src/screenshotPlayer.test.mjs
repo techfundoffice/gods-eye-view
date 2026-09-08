@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   SCREENSHOT_PLAYER_DEFAULT_SIZE,
+  SCREENSHOT_PLAYER_FLOAT_SIZES,
   SCREENSHOT_PLAYER_ROOT_ID,
+  SCREENSHOT_PLAYER_SIZES,
   SCREENSHOT_PLAYER_STORAGE_KEY,
   orderedScreenshotQueue,
   readScreenshotMinimized,
@@ -36,11 +38,13 @@ test('screenshot player defaults to medium and expanded unless preferences were 
   writeScreenshotSize('md', storage);
   assert.equal(readScreenshotMinimized(storage), true);
   writeScreenshotSize('lg', storage);
-  assert.equal(readScreenshotSize(storage), 'md');
+  assert.equal(readScreenshotSize(storage), 'lg');
   assert.equal(
-    readScreenshotSize(fakeStorage({ [SCREENSHOT_PLAYER_STORAGE_KEY]: JSON.stringify({ size: 'lg' }) })),
+    readScreenshotSize(fakeStorage({ [SCREENSHOT_PLAYER_STORAGE_KEY]: JSON.stringify({ size: 'fs' }) })),
     SCREENSHOT_PLAYER_DEFAULT_SIZE,
   );
+  assert.deepEqual(SCREENSHOT_PLAYER_FLOAT_SIZES, ['sm', 'md', 'lg']);
+  assert.deepEqual(SCREENSHOT_PLAYER_SIZES, ['sm', 'md', 'lg', 'fs']);
 });
 
 test('queue lists every remaining slide in playback order', () => {
@@ -67,11 +71,18 @@ test('Screenshot Player is anchored above the Weather Desk, not inside the top m
   assert.match(css, /body\.recording-mode #gev-screenshot-player-anchor/);
 });
 
-test('Screenshot Player labels its fullscreen control F', () => {
+test('Screenshot Player provides separate Large and Fullscreen controls', () => {
   const html = readFileSync('index.html', 'utf8');
   const player = html.match(/id="gev-screenshot-player"[\s\S]*?<\/section>/)?.[0] || '';
   assert.match(
     player,
-    /data-home-video-size="lg"[^>]*title="Fullscreen"[^>]*aria-label="Fullscreen"[^>]*>F<\/button>/,
+    /data-home-video-size="lg"[^>]*title="Large"[^>]*aria-label="Large"[^>]*>L<\/button>/,
   );
+  assert.match(
+    player,
+    /data-home-video-size="fs"[^>]*title="Fullscreen"[^>]*aria-label="Fullscreen"[^>]*>F<\/button>/,
+  );
+  const css = readFileSync('style.css', 'utf8');
+  assert.match(css, /#gev-screenshot-player\[data-size="lg"\]\s*\{[\s\S]*--gev-screenshot-player-lg/);
+  assert.match(css, /#gev-screenshot-player\[data-size="fs"\]\s*\{/);
 });

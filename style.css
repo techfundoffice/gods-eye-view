@@ -19355,6 +19355,7 @@ nav.left-yt-chrome {
   --gev-home-video-height: 0px;
   --gev-home-video-sm: 320px;
   --gev-home-video-md: 560px;
+  --gev-screenshot-player-lg: 760px;
   --broadcast-lower-third-height: 5rem;
 }
 
@@ -22945,6 +22946,53 @@ details.hermes-box-diagnostics {
   pointer-events: auto;
 }
 
+/* Screenshot Player alone has a real floating Large size. Shared players keep
+   their original sm/md/fullscreen behavior. */
+#gev-screenshot-player[data-size="lg"] {
+  width: min(var(--gev-screenshot-player-lg), 100%);
+  flex: 0 0 auto;
+  margin: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--panel-radius);
+  background: var(--glass-bg);
+  justify-content: flex-start;
+}
+
+#gev-screenshot-player[data-size="lg"] .gev-home-video-frame {
+  border-radius: var(--btn-radius);
+  max-height: none;
+}
+
+#gev-screenshot-player[data-size="lg"] .gev-home-video-bar,
+#gev-screenshot-player[data-size="lg"] .gev-home-video-now,
+#gev-screenshot-player[data-size="lg"] .gev-home-video-queue,
+#gev-screenshot-player[data-size="lg"] .gev-home-video-hint {
+  display: flex;
+}
+
+#gev-screenshot-player[data-size="fs"] {
+  width: 100%;
+  flex: 1 1 100%;
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  justify-content: center;
+}
+
+#gev-screenshot-player[data-size="fs"] .gev-home-video-frame {
+  border-radius: 0;
+  max-height: 100vh;
+}
+
+#gev-screenshot-player[data-size="fs"] .gev-home-video-bar,
+#gev-screenshot-player[data-size="fs"] .gev-home-video-now,
+#gev-screenshot-player[data-size="fs"] .gev-home-video-queue,
+#gev-screenshot-player[data-size="fs"] .gev-home-video-hint {
+  display: none;
+}
+
 @media (max-width: 720px) {
   #broadcast-lower-third,
   #gev-screenshot-player-anchor {
@@ -23430,7 +23478,7 @@ body > #cesium-credits,
   text-orientation: mixed !important;
 }
 
-#gev-screenshot-player[data-size="lg"] .gev-screenshot-player-ticker {
+#gev-screenshot-player[data-size="fs"] .gev-screenshot-player-ticker {
   display: none !important;
 }
 
