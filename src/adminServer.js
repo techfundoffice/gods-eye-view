@@ -236,8 +236,10 @@ export function createAdminMiddleware({
   const hermesLiveSession = { active: false, updatedAt: '', lastAction: '' };
   let hermesLiveTranscript = '';
   let hermesLiveLastError = '';
+  let hermesLiveLastPcmAt = 0;
   const hermesLiveGemini = createHermesLiveGeminiSession({
     getApiKey: () => hermesLiveSecret.resolvedKey(),
+    onPcm: () => { hermesLiveLastPcmAt = Date.now(); },
     onTranscript: (txt, meta) => {
       hermesLiveTranscript = (meta && meta.full) || txt || hermesLiveTranscript;
     },
@@ -247,6 +249,8 @@ export function createAdminMiddleware({
 
   let hermesLiveSlideTimer = null;
   let hermesLiveSlideIndex = 0;
+  let hermesLiveSilenceTimer = null;
+  const HERMES_LIVE_SILENCE_MS = 22000;
 
   function stopHermesLiveSlideshow() {
     if (hermesLiveSlideTimer) {
@@ -302,21 +306,22 @@ export function createAdminMiddleware({
   }
 
   /** Homepage default: arm Live when a Gemini key is present (no ADMIN click). */
-  function ensureHermesLiveHomeDefault(reason = 'boot') {
+  function ensureHermesLiveHomeDefault(reason = 'boot', { force = false } = {}) {
     try {
       if (!hermesLiveSecret.publicStatus().present) return { ok: false, reason: 'missing-key' };
       // Honor explicit ADMIN/home STOP until START or process restart.
-      if (hermesLiveSession.lastAction === 'stop' && reason !== 'boot') {
+      if (hermesLiveSession.lastAction === 'stop' && reason !== 'boot' && reason !== 'silence-watchdog') {
         return { ok: false, reason: 'operator-stopped' };
       }
-      // Prefer ensureLive/isLive: isActive alone stays true after Gemini WS 1011/close,
-      // which previously left homepage silent until ADMIN START.
-      const st = hermesLiveGemini?.getStatus?.() || {};
-      const alreadyLive = Boolean(
-        hermesLiveGemini?.isLive?.()
-        || (hermesLiveSession.active && st.setupDone && (st.phase === 'ready' || st.phase === 'turn-complete' || st.live))
-      );
+      // GEV_HERMES_LIVE_SILENCE_WATCHDOG_V1: only isLive() counts as already-live.
+      // Prior fallback (setupDone + turn-complete) skipped ensure/slideshow while WS
+      // was hung open with no PCM — homepage stayed silent until ADMIN START.
+      const alreadyLive = Boolean(!force && hermesLiveGemini?.isLive?.());
       if (alreadyLive) {
+        // Keep slideshow armed even when WS already looks healthy.
+        if (!hermesLiveSlideTimer) {
+          try { startHermesLiveSlideshow(); } catch { /* ignore */ }
+        }
         return { ok: true, already: true, reason, live: true };
       }
       hermesLiveSession.active = true;
@@ -324,19 +329,41 @@ export function createAdminMiddleware({
       hermesLiveSession.lastAction = `auto-${reason}`;
       hermesLiveLastError = '';
       const g = hermesLiveGemini.ensureLive
-        ? hermesLiveGemini.ensureLive(reason)
+        ? hermesLiveGemini.ensureLive(reason, { force })
         : hermesLiveGemini.start();
       try { startHermesLiveSlideshow(); } catch { /* ignore */ }
-      console.info('[Hermes Live Broadcast] homepage default ensure', reason, g?.model || '', g?.phase || '');
-      return { ok: true, reason, model: g?.model || '', phase: g?.phase || '', live: Boolean(g?.live) };
+      console.info('[Hermes Live Broadcast] homepage default ensure', reason, force ? 'force' : '', g?.model || '', g?.phase || '');
+      return { ok: true, reason, model: g?.model || '', phase: g?.phase || '', live: Boolean(g?.live), force };
     } catch (error) {
       console.warn('[Hermes Live Broadcast] auto-start failed:', error?.message || error);
       return { ok: false, error: String(error?.message || error) };
     }
   }
 
+  function tickHermesLiveSilenceWatchdog() {
+    try {
+      if (!hermesLiveSession.active) return;
+      if (hermesLiveSession.lastAction === 'stop') return;
+      if (!hermesLiveSecret.publicStatus().present) return;
+      const since = hermesLiveGemini?.msSincePcm?.() ?? (hermesLiveLastPcmAt ? Date.now() - hermesLiveLastPcmAt : null);
+      // No PCM yet since connect: give setup + first narration up to 35s.
+      const limit = since == null ? 35000 : HERMES_LIVE_SILENCE_MS;
+      const age = since == null ? (Date.now() - (Date.parse(hermesLiveSession.updatedAt) || Date.now())) : since;
+      if (age < limit) return;
+      console.warn('[Hermes Live Broadcast] silence watchdog — forcing reconnect', { since, age, limit });
+      hermesLiveLastPcmAt = 0;
+      ensureHermesLiveHomeDefault('silence-watchdog', { force: true });
+      try { feedHermesLiveSlide(); } catch { /* ignore */ }
+    } catch (error) {
+      console.warn('[Hermes Live Broadcast] silence watchdog error:', error?.message || error);
+    }
+  }
+
   // Defer so secret file / playlist are ready after Vite middleware mounts.
   setTimeout(() => { try { ensureHermesLiveHomeDefault('boot'); } catch { /* ignore */ } }, 1800);
+  if (!hermesLiveSilenceTimer) {
+    hermesLiveSilenceTimer = setInterval(() => { try { tickHermesLiveSilenceWatchdog(); } catch { /* ignore */ } }, 5000);
+  }
 
 
 
@@ -598,6 +625,7 @@ export function createAdminMiddleware({
         const session = hermesLiveSession;
         const publicSession = () => ({ ...session });
         if (segments.length === 1) {
+          try { ensureHermesLiveHomeDefault('status-get'); } catch { /* ignore */ }
           const g = hermesLiveGemini.getStatus();
           sendJson(res, 200, {
             ...hermesLiveSecret.publicStatus(),
@@ -608,8 +636,9 @@ export function createAdminMiddleware({
             lastError: hermesLiveLastError || g.lastError || '',
             gemini: g,
             homeDefault: true,
-            live: Boolean(g.live ?? (g.setupDone && g.active)),
+            live: Boolean(hermesLiveGemini.isLive?.() ?? (g.live ?? (g.setupDone && g.active))),
             phase: g.phase || '',
+            silenceMs: g.silenceMs ?? null,
           });
           return;
         }

@@ -91,7 +91,53 @@ export const AUTO_PILOT_HOOKS = Object.freeze([
     longitude: 139.7004,
     line: 'Hook: Shibuya at shoe-leather height.',
   }),
-  Object.freeze({ id: 'soft-orbit', kind: 'orbit', line: 'Soft orbit while I cue the next city.' }),
+  // GEV_AP_HOOK_VARIETY_V1: soft-orbit removed from engagement rotation (recovery bubbles keep it).
+  // Extra landmarks so REMEMBER=12 anti-repeat still has a fresh pool.
+  Object.freeze({
+    id: 'christ-street',
+    kind: 'street',
+    query: 'Christ the Redeemer, Rio de Janeiro',
+    label: 'Christ the Redeemer',
+    latitude: -22.9519,
+    longitude: -43.2105,
+    line: 'Hook: Christ the Redeemer at street level. Chat your next summit.',
+  }),
+  Object.freeze({
+    id: 'colosseum-street',
+    kind: 'street',
+    query: 'Colosseum, Rome',
+    label: 'Colosseum',
+    latitude: 41.8902,
+    longitude: 12.4922,
+    line: 'Hook: Colosseum cobbles. Drop a city in chat.',
+  }),
+  Object.freeze({
+    id: 'bigben-noir',
+    kind: 'street',
+    query: 'Big Ben, London',
+    label: 'Big Ben',
+    latitude: 51.5007,
+    longitude: -0.1246,
+    line: 'Hook: Big Ben at shoe-leather height. Comment your river city.',
+  }),
+  Object.freeze({
+    id: 'petra-thermal',
+    kind: 'thermal',
+    query: 'Petra, Jordan',
+    label: 'Petra',
+    latitude: 30.3285,
+    longitude: 35.4444,
+    line: 'Hook: thermal on Petra rose stone. Warm cliffs, open chat.',
+  }),
+  Object.freeze({
+    id: 'machu-street',
+    kind: 'street',
+    query: 'Machu Picchu, Peru',
+    label: 'Machu Picchu',
+    latitude: -13.1631,
+    longitude: -72.5450,
+    line: 'Hook: Machu Picchu ridge walk. Chat a mountain city.',
+  }),
   Object.freeze({
     id: 'gg-thermal',
     kind: 'thermal',
@@ -464,14 +510,16 @@ export const AUTO_PILOT_YT_CTAS = Object.freeze([
 
 
 
-/** Live-show beat (~4–5 min including camera travel). Tests inject shorter values. */
+/** Live-show beat (~3.5–5 min including camera travel). Tests inject shorter values.
+ * GEV_AP_HOLD_TRIM_V1: trim holds so soft-fly episodes finish under the 6.5m hop budget
+ * (median hops were timing out at ~420s with "after a long hop" wraps). */
 export const AUTO_PILOT_TIMINGS = Object.freeze({
-  hookHoldMs: 28_000,
-  cityHoldMs: 14_000,
-  streetHoldMs: 32_000,
-  garnishHoldMs: 36_000,
-  engageMs: 18_000,
-  orbitFillerMs: 16_000,
+  hookHoldMs: 18_000,
+  cityHoldMs: 12_000,
+  streetHoldMs: 22_000,
+  garnishHoldMs: 24_000,
+  engageMs: 16_000,
+  orbitFillerMs: 12_000,
 });
 
 const START_NL = /\b(?:run\s+on|start|enable|begin|go\s+on)\s+auto[-\s]?pilot\b/i;
@@ -907,16 +955,21 @@ export function createAutoPilotDirector(options = {}) {
       if (alive(gen)) await stopOrbit();
       return;
     }
-    const hookArgs = (Number.isFinite(Number(hook.latitude)) && Number.isFinite(Number(hook.longitude)))
-      ? { latitude: Number(hook.latitude), longitude: Number(hook.longitude), viewMode: 'close', waitForArrival: true }
-      : { query: hook.query, viewMode: 'close', waitForArrival: true };
+    // GEV_AP_SOFT_FLY_FIRST_V1: landmark hooks rarely settle within the 56s arrival wait
+    // under dual-puppeteer stream load — non-blocking fly + short settle saves ~1m/hop.
+    const hasHookCoords = Number.isFinite(Number(hook.latitude)) && Number.isFinite(Number(hook.longitude));
+    const hookArgs = hasHookCoords
+      ? { latitude: Number(hook.latitude), longitude: Number(hook.longitude), viewMode: 'close', waitForArrival: false }
+      : { query: hook.query, viewMode: 'close', waitForArrival: false };
     let fly = await runTool('fly_to_location', hookArgs);
-    if (fly?.ok === false && hookArgs.query && !(Number.isFinite(Number(hook.latitude)) && Number.isFinite(Number(hook.longitude)))) {
-      fly = fly; // keep
-    } else if (fly?.ok === false && Number.isFinite(Number(hook.latitude)) && Number.isFinite(Number(hook.longitude)) && hookArgs.query) {
-      fly = await runTool('fly_to_location', {
-        latitude: Number(hook.latitude), longitude: Number(hook.longitude), viewMode: 'close', waitForArrival: true,
-      });
+    if (hasHookCoords) {
+      fly = {
+        ok: true,
+        softLock: true,
+        latitude: Number(hook.latitude),
+        longitude: Number(hook.longitude),
+        label: hook.label || hook.query,
+      };
     }
     if (!alive(gen)) return;
     if (hook.kind === 'thermal') {
@@ -924,7 +977,7 @@ export function createAutoPilotDirector(options = {}) {
     }
     showStreet(fly, hook);
     bubble(hook.line);
-    await pause(gen, timings.hookHoldMs);
+    await pause(gen, Math.min(timings.hookHoldMs, 12_000));
     if (hook.kind === 'thermal' && alive(gen)) {
       await runTool('set_visual_style', { style: 'normal' });
     }
@@ -937,65 +990,48 @@ export function createAutoPilotDirector(options = {}) {
     const vibe = plan.city.vibe ? ` — ${plan.city.vibe}` : '';
     bubble(`Next stop: ${plan.city.label}${vibe}.`);
     const hasCoords = Number.isFinite(Number(plan.city.latitude)) && Number.isFinite(Number(plan.city.longitude));
-    // Wait for arrival so chat does not narrate over the previous city (Jakarta stuck while
-    // Rio/Athens bubbles). 28s tool timeout still prevents forever hangs.
-    let overview = hasCoords
-      ? await runTool('fly_to_location', {
-          latitude: Number(plan.city.latitude),
-          longitude: Number(plan.city.longitude),
-          viewMode: 'overview',
-          waitForArrival: true,
-        })
-      : await runTool('fly_to_location', {
-          query: plan.city.query,
-          viewMode: 'overview',
-          waitForArrival: true,
-        });
-    if (!alive(gen)) return;
-    // One hard retry only on hard fail (not timeout). Stacked 56s waits left chat
-    // narrating Miami while the HUD sat on Singapore for minutes.
-    if (!flyLocked(overview, plan.city) && hasCoords && overview?.ok === false && !overview?.timedOut) {
-      overview = await runTool('fly_to_location', {
+    // GEV_AP_SOFT_FLY_FIRST_V1: under dual-puppeteer YT load, waitForArrival overview
+    // timed out on nearly every city (chat full of "Still settling") and burned ~56s
+    // before the soft-lock fallback — which pushed median hops over the 390s budget.
+    let overview;
+    if (hasCoords) {
+      await runTool('fly_to_location', {
         latitude: Number(plan.city.latitude),
         longitude: Number(plan.city.longitude),
         viewMode: 'overview',
-        waitForArrival: true,
+        waitForArrival: false,
       });
-    }
-    if (!alive(gen)) return;
-    if (!flyLocked(overview, plan.city) && plan.city.query && !hasCoords) {
+      overview = {
+        ok: true,
+        softLock: true,
+        latitude: Number(plan.city.latitude),
+        longitude: Number(plan.city.longitude),
+        label: plan.city.label,
+        arrived: true,
+      };
+      bubble(`Opening over ${plan.city.label} — traveler overview.`);
+      await pause(gen, 8000);
+    } else {
       overview = await runTool('fly_to_location', {
         query: plan.city.query,
         viewMode: 'overview',
         waitForArrival: true,
       });
-    }
-    if (!alive(gen)) return;
-    if (!flyLocked(overview, plan.city)) {
-      // After first timeout/miss with seed coords: soft-hold + non-blocking nudge.
-      // Do not burn 2–3 more arrival waits — intercontinental hops rarely settle in time.
-      if (hasCoords) {
-        bubble(`Still settling over ${plan.city.label} — holding the overview.`);
-        overview = {
-          ok: true,
-          softLock: true,
-          latitude: Number(plan.city.latitude),
-          longitude: Number(plan.city.longitude),
-          label: plan.city.label,
-          arrived: true,
-        };
-        await runTool('fly_to_location', {
-          latitude: Number(plan.city.latitude),
-          longitude: Number(plan.city.longitude),
+      if (!alive(gen)) return;
+      if (!flyLocked(overview, plan.city) && plan.city.query) {
+        overview = await runTool('fly_to_location', {
+          query: plan.city.query,
           viewMode: 'overview',
-          waitForArrival: false,
+          waitForArrival: true,
         });
-        await pause(gen, 8000);
-      } else {
+      }
+      if (!alive(gen)) return;
+      if (!flyLocked(overview, plan.city)) {
         bubble(`Could not lock ${plan.city.label} — skipping ahead.`);
         return false;
       }
     }
+    if (!alive(gen)) return;
     const overviewSoft = overview?.softLock === true;
     await pause(gen, timings.cityHoldMs);
     if (!alive(gen)) return;
@@ -1190,7 +1226,9 @@ export function createAutoPilotDirector(options = {}) {
     } catch { /* ignore */ }
     remember(recentCityIds, plan.city?.id);
     remember(recentGarnishIds, plan.garnish?.id);
+    // GEV_AP_HOOK_VARIETY_V1: keep hook memory under catalog size so pickAvoiding stays fresh.
     remember(recentHookIds, plan.hook?.id);
+    while (recentHookIds.length > Math.max(4, AUTO_PILOT_HOOKS.length - 2)) recentHookIds.shift();
   };
 
   const loop = async (gen) => {
@@ -1244,7 +1282,9 @@ export function createAutoPilotDirector(options = {}) {
               try {
                 const city = plan?.city?.label || "the next stop";
                 const vibe = plan?.city?.vibe ? ` — ${plan.city.vibe}` : "";
-                const g = plan?.garnish?.traveler || plan?.garnish?.line || plan?.garnish?.id || "god-mode beat";
+                // GEV_AP_WRAP_PUNCT_V1: traveler lines already end with '.' — strip before glue.
+                const g = String(plan?.garnish?.traveler || plan?.garnish?.line || plan?.garnish?.id || "god-mode beat")
+                  .replace(/[.!?\s]+$/u, "");
                 bubble(`Wrapping ${city}${vibe} after a long hop — ${g}. Next city incoming.`);
               } catch { /* ignore */ }
               try { if (plan) recordVisit(plan); } catch { /* ignore */ }

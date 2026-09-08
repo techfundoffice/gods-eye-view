@@ -3,6 +3,7 @@
  * Screenshot Player JPEG + slide text → Live WS → 24 kHz PCM + output transcript.
  * API key stays server-side.
  * GEV_HERMES_LIVE_RECONNECT_V1 — auto-reconnect on WS close while active
+ * GEV_HERMES_LIVE_SILENCE_WATCHDOG_V1 — force reconnect when PCM goes silent
  */
 import WebSocket from 'ws';
 
@@ -19,7 +20,8 @@ export const GEMINI_LIVE_MODELS = [
 
 const HERMES_SYSTEM = `You are Hermes, on-air meteorologist for CCAI Weather / Gods Eye View.
 Narrate ONLY what you see in the Screenshot Player frames and any slide/weather text provided.
-Speak clearly for a live broadcast. Keep lines short. Do not invent cities not shown.`;
+Speak clearly for a live broadcast. Keep lines short. Do not invent cities not shown.
+CRITICAL: Speak ONLY the on-air sentences viewers should hear. Never speak planning, reasoning, stage directions, markdown, or meta commentary (no "I'm ready", "Announcing", "**Title**", etc.).`;
 
 export function createHermesLiveGeminiSession({
   getApiKey,
@@ -39,6 +41,7 @@ export function createHermesLiveGeminiSession({
   let reconnectTimer = null;
   let reconnectAttempt = 0;
   let phase = 'idle';
+  let lastPcmAt = 0;
   const audioClients = new Set();
 
   function clearReconnect() {
@@ -59,6 +62,8 @@ export function createHermesLiveGeminiSession({
       lastError: lastError || '',
       transcript: transcriptBuf.slice(-500),
       reconnectAttempt,
+      lastPcmAt,
+      silenceMs: lastPcmAt ? Date.now() - lastPcmAt : null,
       ...extra,
     };
     if (extra.phase) phase = extra.phase;
@@ -67,6 +72,7 @@ export function createHermesLiveGeminiSession({
   }
 
   function broadcastPcm(buf) {
+    if (buf && (buf.byteLength || buf.length)) lastPcmAt = Date.now();
     try { onPcm?.(buf); } catch { /* ignore */ }
     for (const client of audioClients) {
       try {
@@ -277,22 +283,27 @@ export function createHermesLiveGeminiSession({
     return status({ phase: 'stopped' });
   }
 
-  function ensureLive(reason = 'ensure') {
+  function ensureLive(reason = 'ensure', { force = false } = {}) {
     if (!active) {
       return start();
     }
-    if (ws && ws.readyState === 1 && setupDone) {
+    if (!force && ws && ws.readyState === 1 && setupDone) {
       return status({ phase: phase || 'ready', already: true, reason });
     }
-    if (ws && ws.readyState === 0) {
+    if (!force && ws && ws.readyState === 0) {
       return status({ phase: 'connecting', already: true, reason });
     }
-    // Dead or half-open while still marked active — reconnect now.
+    // Dead / half-open / forced silence recovery while still marked active.
     clearReconnect();
     reconnectAttempt = 0;
     lastError = '';
-    console.info('[Hermes Live Gemini] ensureLive reconnect', reason);
+    lastPcmAt = 0;
+    console.info('[Hermes Live Gemini] ensureLive reconnect', reason, force ? '(force)' : '');
     return connect({ fromReconnect: true });
+  }
+
+  function msSincePcm() {
+    return lastPcmAt ? Date.now() - lastPcmAt : null;
   }
 
   function addAudioClient(client) {
@@ -308,6 +319,7 @@ export function createHermesLiveGeminiSession({
     start,
     stop,
     ensureLive,
+    msSincePcm,
     sendJpegFrame,
     sendSlideNarration,
     sendClientContent,

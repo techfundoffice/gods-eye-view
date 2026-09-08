@@ -5,6 +5,7 @@
  * GEV_HERMES_LIVE_HOME_V2
  * GEV_HERMES_LIVE_HOME_DEFAULT_V1 — homepage auto-start safe / re-entrant
  * GEV_HERMES_LIVE_HOME_AUDIO_UNLOCK_V2 — queue PCM until gesture; tap chip unlocks
+ * GEV_HERMES_LIVE_SILENCE_WATCHDOG_V1 — SSE reconnect + AudioContext resume on silence/visibility
  */
 export function createHermesLiveHomePlayer({
   windowRef = typeof window !== 'undefined' ? window : null,
@@ -27,6 +28,10 @@ export function createHermesLiveHomePlayer({
   const PENDING_PCM_MAX = 24; // ~0.5–1s of Live chunks
   let unlockUiEl = null;
   let unlockWired = false;
+  let lastClientPcmAt = 0;
+  let sseReconnectTimer = null;
+  let silenceWatchTimer = null;
+  let visibilityWired = false;
 
   function tickerNodes() {
     const d = documentRef;
@@ -176,6 +181,7 @@ export function createHermesLiveHomePlayer({
 
   function playPcm16(arrayBuffer) {
     if (!arrayBuffer) return;
+    lastClientPcmAt = Date.now();
     // Count arrival even before unlock so UI can prompt.
     if (!audioUnlocked) {
       enqueuePcm(arrayBuffer);
@@ -373,6 +379,16 @@ export function createHermesLiveHomePlayer({
     } catch { /* ignore */ }
   }
 
+  function scheduleSseReconnect(delayMs = 1500) {
+    if (!active) return;
+    if (sseReconnectTimer) return;
+    sseReconnectTimer = windowRef?.setTimeout?.(() => {
+      sseReconnectTimer = null;
+      if (!active) return;
+      connectSse();
+    }, delayMs) || null;
+  }
+
   function connectSse() {
     if (!windowRef?.EventSource) return;
     try {
@@ -400,8 +416,49 @@ export function createHermesLiveHomePlayer({
           if (j.lastError) paintTranscript('ERROR · ' + j.lastError);
         } catch { /* ignore */ }
       });
-      es.onerror = () => { /* keep alive */ };
+      es.onerror = () => {
+        // Native EventSource auto-retries some failures; force a clean reopen if dead.
+        try {
+          if (es.readyState === 2 /* CLOSED */) {
+            try { es.close?.(); } catch { /* ignore */ }
+            if (ws === es) ws = null;
+            scheduleSseReconnect(1200);
+          }
+        } catch { /* ignore */ }
+      };
     } catch { /* ignore */ }
+  }
+
+  function wireVisibilityResume() {
+    if (visibilityWired || !windowRef?.document) return;
+    visibilityWired = true;
+    const onVis = () => {
+      if (!active) return;
+      if (windowRef.document.visibilityState !== 'visible') return;
+      void unlockAudioNow(false);
+      if (!ws || ws.readyState === 2) scheduleSseReconnect(400);
+    };
+    try { windowRef.document.addEventListener('visibilitychange', onVis); } catch { /* ignore */ }
+    try {
+      windowRef.addEventListener?.('focus', () => {
+        if (!active) return;
+        void unlockAudioNow(false);
+      });
+    } catch { /* ignore */ }
+  }
+
+  function tickClientSilenceWatch() {
+    if (!active) return;
+    const gap = lastClientPcmAt ? Date.now() - lastClientPcmAt : null;
+    // Waiting for first PCM after connect: allow longer; then 18s silence → reopen SSE + unlock chip.
+    if (gap == null) return;
+    if (gap < 18000) return;
+    try { paintTranscript('HERMES LIVE · reconnecting audio…'); } catch { /* ignore */ }
+    showUnlockUi(true);
+    audioUnlocked = false;
+    scheduleSseReconnect(200);
+    void unlockAudioNow(false);
+    lastClientPcmAt = Date.now(); // avoid reconnect spam until next window
   }
 
   function connectAudioWs() {
@@ -428,6 +485,7 @@ export function createHermesLiveHomePlayer({
     if (active) {
       // Re-entrant: keep timers, refresh SSE + audio unlock.
       unlockAudioOnce();
+      wireVisibilityResume();
       connectAudioWs();
       void pollStatus();
       return { ok: true, already: true };
@@ -435,13 +493,18 @@ export function createHermesLiveHomePlayer({
     active = true;
     pcmBytes = 0;
     playlistIndex = 0;
+    lastClientPcmAt = 0;
     ensureAudio();
     unlockAudioOnce();
+    wireVisibilityResume();
     connectAudioWs();
     void refreshPlaylist().then(() => postFrame());
     void pollStatus();
     frameTimer = windowRef?.setInterval?.(() => { void postFrame(); }, 8000) || null;
     pollTimer = windowRef?.setInterval?.(() => { void pollStatus(); }, 1500) || null;
+    if (!silenceWatchTimer) {
+      silenceWatchTimer = windowRef?.setInterval?.(() => { try { tickClientSilenceWatch(); } catch { /* ignore */ } }, 4000) || null;
+    }
     paintTranscript('HERMES LIVE · connecting…');
     if (!audioUnlocked) showUnlockUi(true);
     return { ok: true };
@@ -454,8 +517,12 @@ export function createHermesLiveHomePlayer({
     showUnlockUi(false);
     try { windowRef?.clearInterval?.(frameTimer); } catch { /* ignore */ }
     try { windowRef?.clearInterval?.(pollTimer); } catch { /* ignore */ }
+    try { windowRef?.clearInterval?.(silenceWatchTimer); } catch { /* ignore */ }
+    try { windowRef?.clearTimeout?.(sseReconnectTimer); } catch { /* ignore */ }
     frameTimer = null;
     pollTimer = null;
+    silenceWatchTimer = null;
+    sseReconnectTimer = null;
     try { ws?.close?.(); } catch { /* ignore */ }
     ws = null;
     try { audioCtx?.close?.(); } catch { /* ignore */ }

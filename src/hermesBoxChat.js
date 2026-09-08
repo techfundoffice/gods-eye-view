@@ -2325,7 +2325,10 @@ export function initHermesBoxChat({
 
   const stopCloudyAll = (reason = 'stop-button') => {
     try { hermesLiveHome?.stop?.(); } catch { /* ignore */ }
-    try { void windowRef?.fetch?.('/api/admin/hermes-live-broadcast/stop', { method: 'POST', headers: { 'X-GEV-Admin': '1', 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {}); } catch { /* ignore */ }
+    // Homepage default-on: Stop Cloudy mutes THIS browser only.
+    // Do NOT POST /hermes-live-broadcast/stop — that set lastAction=stop and left
+    // every visitor silent until ADMIN START / Vite restart (1011 dead-session class of bug).
+    // ADMIN pane still has its own STOP for the shared Gemini session.
 
     try { void Promise.resolve(windowRef?.__gevHermesLiveBroadcast?.stop?.()).catch(() => {}); } catch { /* ignore */ }
     try { storage?.setItem?.('gev:cloudy-stopped', '1'); } catch { /* ignore */ }
