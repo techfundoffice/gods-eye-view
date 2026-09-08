@@ -23837,6 +23837,11 @@ body > #cesium-credits,
   padding-right: 0 !important;
 }
 
+#admin-stamp-stack #youtube-comments-panel #hermes-box-chat,
+#youtube-comments-panel #hermes-box-chat {
+  border-right: 0 !important;
+}
+
 
 /* === GEV_LEFT_STACK_SCROLL_V2_CHILDREN ===
    Every non-sticky direct child stays in the one rail scroll flow. */
