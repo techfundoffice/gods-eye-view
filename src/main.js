@@ -250,6 +250,8 @@ try {
 
 const broadcastLowerThird = initBroadcastLowerThird();
 void broadcastLowerThird;
+try { initScreenshotPlayer(document); }
+catch (err) { console.warn('[screenshot-player]', err); }
 const youtubeHomepageInteraction = initYoutubeHomepageInteraction({
   nextchat,
   getViewContext: async () => {
@@ -309,8 +311,6 @@ async function init() {
      catch (err) { console.warn('[split-view]', err); }
      try { initHomeVideo(document, { rootId: SECONDARY_ROOT_ID, muted: true, primary: false }); }
      catch (err) { console.warn('[video-player-2]', err); }
-     try { initScreenshotPlayer(document); }
-     catch (err) { console.warn('[screenshot-player]', err); }
     try { startSettingsSummaryTicker(); } catch (err) { console.warn('[settings-summary-ticker]', err); }
     try { viewer?.destroy?.(); } catch (destroyError) {
       console.warn('[Init] Partial viewer cleanup failed:', destroyError);
@@ -795,8 +795,6 @@ async function init() {
      catch (err) { console.warn('[split-view]', err); }
      try { initHomeVideo(document, { rootId: SECONDARY_ROOT_ID, muted: true, primary: false }); }
      catch (err) { console.warn('[video-player-2]', err); }
-     try { initScreenshotPlayer(document); }
-     catch (err) { console.warn('[screenshot-player]', err); }
     try { startSettingsSummaryTicker(); } catch (err) { console.warn('[settings-summary-ticker]', err); }
 
   } catch (error) {

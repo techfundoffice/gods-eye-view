@@ -22948,6 +22948,13 @@ details.hermes-box-diagnostics {
 
 /* Screenshot Player alone has a real floating Large size. Shared players keep
    their original sm/md/fullscreen behavior. */
+#gev-screenshot-player-anchor[data-player-size="lg"] {
+  left: 50%;
+  width: min(var(--gev-screenshot-player-lg), calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  transform: translateX(-50%);
+}
+
 #gev-screenshot-player[data-size="lg"] {
   width: min(var(--gev-screenshot-player-lg), 100%);
   flex: 0 0 auto;
@@ -23000,6 +23007,9 @@ details.hermes-box-diagnostics {
     right: 0.6rem !important;
     width: auto !important;
     max-width: none !important;
+  }
+  #gev-screenshot-player-anchor[data-player-size="lg"] {
+    transform: none;
   }
 }
 .broadcast-lower-third-main {

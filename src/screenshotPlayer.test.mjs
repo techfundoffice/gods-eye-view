@@ -56,6 +56,7 @@ test('queue lists every remaining slide in playback order', () => {
 test('Screenshot Player is anchored above the Weather Desk, not inside the top media rail', () => {
   const html = readFileSync('index.html', 'utf8');
   const css = readFileSync('style.css', 'utf8');
+  const main = readFileSync('src/main.js', 'utf8');
   assert.match(
     html,
     /id="broadcast-lower-third"[\s\S]*id="gev-screenshot-player-anchor"[\s\S]*id="gev-screenshot-player"/,
@@ -69,6 +70,15 @@ test('Screenshot Player is anchored above the Weather Desk, not inside the top m
   assert.match(css, /var\(--broadcast-lower-third-height,\s*5rem\)[\s\S]*\+\s*2px/);
   assert.match(css, /#gev-screenshot-player-anchor > #gev-screenshot-player\s*\{[\s\S]*padding:\s*5px 5px 3px/);
   assert.match(css, /body\.recording-mode #gev-screenshot-player-anchor/);
+  assert.equal(
+    [...main.matchAll(/initScreenshotPlayer\(document\)/g)].length,
+    1,
+    'the player must initialize exactly once',
+  );
+  assert.ok(
+    main.indexOf('initScreenshotPlayer(document)') < main.indexOf('async function init()'),
+    'the player must initialize before the WebGL capability gate',
+  );
 });
 
 test('Screenshot Player provides separate Large and Fullscreen controls', () => {
@@ -84,6 +94,10 @@ test('Screenshot Player provides separate Large and Fullscreen controls', () => 
   );
   const css = readFileSync('style.css', 'utf8');
   assert.match(css, /--gev-screenshot-player-lg:\s*960px/);
+  assert.match(
+    css,
+    /#gev-screenshot-player-anchor\[data-player-size="lg"\]\s*\{[\s\S]*width:\s*min\(var\(--gev-screenshot-player-lg\),\s*calc\(100vw - 2rem\)\)/,
+  );
   assert.match(css, /#gev-screenshot-player\[data-size="lg"\]\s*\{[\s\S]*--gev-screenshot-player-lg/);
   assert.match(css, /#gev-screenshot-player\[data-size="fs"\]\s*\{/);
 });

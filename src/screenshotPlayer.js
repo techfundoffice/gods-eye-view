@@ -211,6 +211,9 @@ export function initScreenshotPlayer(doc = globalThis.document) {
 
   const renderSize = () => {
     root.dataset.size = size;
+    if (root.parentElement?.id === `${SCREENSHOT_PLAYER_ROOT_ID}-anchor`) {
+      root.parentElement.dataset.playerSize = size;
+    }
     for (const button of sizeButtons) {
       button.setAttribute('aria-pressed', String(button.dataset.homeVideoSize === size));
     }
