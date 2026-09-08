@@ -66,3 +66,12 @@ test('Screenshot Player is anchored above the Weather Desk, not inside the top m
   assert.match(css, /#gev-screenshot-player-anchor > #gev-screenshot-player\s*\{[\s\S]*padding:\s*5px 5px 3px/);
   assert.match(css, /body\.recording-mode #gev-screenshot-player-anchor/);
 });
+
+test('Screenshot Player labels its fullscreen control F', () => {
+  const html = readFileSync('index.html', 'utf8');
+  const player = html.match(/id="gev-screenshot-player"[\s\S]*?<\/section>/)?.[0] || '';
+  assert.match(
+    player,
+    /data-home-video-size="lg"[^>]*title="Fullscreen"[^>]*aria-label="Fullscreen"[^>]*>F<\/button>/,
+  );
+});
