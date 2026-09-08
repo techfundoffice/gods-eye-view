@@ -309,23 +309,32 @@ export function createAdminMiddleware({
       if (hermesLiveSession.lastAction === 'stop' && reason !== 'boot') {
         return { ok: false, reason: 'operator-stopped' };
       }
-      if (hermesLiveSession.active && hermesLiveGemini?.isActive?.()) {
-        return { ok: true, already: true, reason };
+      // Prefer ensureLive/isLive: isActive alone stays true after Gemini WS 1011/close,
+      // which previously left homepage silent until ADMIN START.
+      const st = hermesLiveGemini?.getStatus?.() || {};
+      const alreadyLive = Boolean(
+        hermesLiveGemini?.isLive?.()
+        || (hermesLiveSession.active && st.setupDone && (st.phase === 'ready' || st.phase === 'turn-complete' || st.live))
+      );
+      if (alreadyLive) {
+        return { ok: true, already: true, reason, live: true };
       }
       hermesLiveSession.active = true;
       hermesLiveSession.updatedAt = new Date().toISOString();
       hermesLiveSession.lastAction = `auto-${reason}`;
       hermesLiveLastError = '';
-      hermesLiveTranscript = '';
-      const g = hermesLiveGemini.start();
+      const g = hermesLiveGemini.ensureLive
+        ? hermesLiveGemini.ensureLive(reason)
+        : hermesLiveGemini.start();
       try { startHermesLiveSlideshow(); } catch { /* ignore */ }
-      console.info('[Hermes Live Broadcast] homepage default auto-start', reason, g?.model || '');
-      return { ok: true, reason, model: g?.model || '' };
+      console.info('[Hermes Live Broadcast] homepage default ensure', reason, g?.model || '', g?.phase || '');
+      return { ok: true, reason, model: g?.model || '', phase: g?.phase || '', live: Boolean(g?.live) };
     } catch (error) {
       console.warn('[Hermes Live Broadcast] auto-start failed:', error?.message || error);
       return { ok: false, error: String(error?.message || error) };
     }
   }
+
   // Defer so secret file / playlist are ready after Vite middleware mounts.
   setTimeout(() => { try { ensureHermesLiveHomeDefault('boot'); } catch { /* ignore */ } }, 1800);
 
@@ -599,6 +608,8 @@ export function createAdminMiddleware({
             lastError: hermesLiveLastError || g.lastError || '',
             gemini: g,
             homeDefault: true,
+            live: Boolean(g.live ?? (g.setupDone && g.active)),
+            phase: g.phase || '',
           });
           return;
         }

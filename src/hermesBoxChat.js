@@ -77,6 +77,7 @@ function applyAutoPilotIntent(intent, windowRef, injectedDirector, raw) {
   }
   try { windowRef?.sessionStorage?.setItem?.('gev:auto-pilot', 'on'); } catch { /* ignore */ }
   try { windowRef?.sessionStorage?.removeItem?.('gev:auto-pilot-user-stop'); } catch { /* ignore */ }
+  try { windowRef?.sessionStorage?.removeItem?.('gev:cloudy-stopped'); } catch { /* ignore */ }
   const result = director.start() || {};
   return {
     ok: true,
@@ -380,6 +381,14 @@ export function initHermesBoxChat({
       if (id == null) resolve();
     }),
   });
+  const isCloudyStopped = () => {
+    try {
+      return storage?.getItem?.('gev:cloudy-stopped') === '1'
+        || storage?.getItem?.('gev:auto-pilot-user-stop') === '1';
+    } catch {
+      return false;
+    }
+  };
   try { windowRef.__gevAutoPilot = director; } catch { /* ignore */ }
 
   const archiveCurrentTasks = () => {
@@ -1687,7 +1696,7 @@ export function initHermesBoxChat({
           const userStop = storage?.getItem?.('gev:auto-pilot-user-stop') === '1';
           try { director?.stop?.(); } catch { /* ignore */ }
           await ask(skill, { source: 'skills-google' });
-          if (!userStop) {
+          if (!userStop && !isCloudyStopped()) {
             try { storage?.setItem?.('gev:auto-pilot', 'on'); } catch { /* ignore */ }
             try { director?.start?.(); } catch { /* ignore */ }
           }
@@ -2207,6 +2216,7 @@ export function initHermesBoxChat({
   // Runs once when the thread is empty.
   const bootWeatherDesk = () => {
     try {
+      if (isCloudyStopped()) return;
       if (history.length > 0) return;
       if (director?.isRunning?.()) return;
       if (input) input.value = '';
@@ -2236,25 +2246,26 @@ export function initHermesBoxChat({
       startNewTask();
     },
   };
-  try { api.stopCloudy = stopCloudyAll; } catch { /* ignore */ }
   try { windowRef.__gevHermesBox = api; } catch { /* ignore */ }
 
   // Live-show default: keep Hermes director flying unless user stopped this session.
   // GEV_AP_BOOT_CITY_V1b: never default to Google Weather. Resume city traveler on
   // remount unless gev:auto-pilot-user-stop=1 (set only by explicit /auto-pilot off).
   try {
-    const userStop = storage?.getItem?.('gev:auto-pilot-user-stop') === '1';
+    const userStop = isCloudyStopped();
     if (!userStop) {
       let tries = 0;
       const kick = () => {
         tries += 1;
         try {
+          if (isCloudyStopped()) return;
           if (director.isRunning?.()) return;
           const live = boundRunner || windowRef?.__godsEyeView?.voiceCommands?.runner;
           if (typeof live !== 'function' && tries < 40) {
             windowRef?.setTimeout?.(kick, 500);
             return;
           }
+          if (isCloudyStopped()) return;
           try { storage?.setItem?.('gev:auto-pilot', 'on'); } catch { /* ignore */ }
           try { storage?.removeItem?.('gev:auto-pilot-user-stop'); } catch { /* ignore */ }
           director.start();
@@ -2275,11 +2286,13 @@ export function initHermesBoxChat({
     const fetchHome = windowRef?.fetch?.bind?.(windowRef) || fetch;
     const kickHermesLiveHome = async () => {
       try {
+        if (isCloudyStopped()) return;
         // Public status GET also arms server auto-start when key present.
         const st = await fetchHome('/api/admin/hermes-live-broadcast', {
           credentials: 'same-origin',
           headers: { Accept: 'application/json' },
         }).then((r) => r.json()).catch(() => ({}));
+        if (isCloudyStopped()) return;
         if (st?.present === false) {
           hermesLiveHome?.paintTranscript?.('HERMES LIVE · key required (ADMIN)');
           return;
@@ -2295,6 +2308,7 @@ export function initHermesBoxChat({
             });
           } catch { /* visitors without admin cookie still get public SSE */ }
         }
+        if (isCloudyStopped()) return;
         hermesLiveHome?.start?.();
         try { hermesLiveHome?.unlockAudio?.(); } catch { /* ignore */ }
       } catch { /* ignore */ }
@@ -2305,23 +2319,7 @@ export function initHermesBoxChat({
       // Retry once after Vite / Gemini connect settle.
       windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 4500);
     } else {
-      // Prior STOP Cloudy: do not autoplay, but one gesture resumes Live audio.
-      const resumeOnce = () => {
-        try { storage?.setItem?.('gev:cloudy-stopped', '0'); } catch { /* ignore */ }
-        void kickHermesLiveHome();
-        try { hermesLiveHome?.unlockAudio?.(); } catch { /* ignore */ }
-      };
-      const events = ['pointerdown', 'keydown', 'touchstart', 'click'];
-      const onGesture = () => {
-        for (const ev of events) {
-          try { windowRef?.removeEventListener?.(ev, onGesture, true); } catch { /* ignore */ }
-        }
-        resumeOnce();
-      };
-      for (const ev of events) {
-        try { windowRef?.addEventListener?.(ev, onGesture, { capture: true, once: true, passive: true }); } catch { /* ignore */ }
-      }
-      hermesLiveHome?.paintTranscript?.('HERMES LIVE · tap once to resume audio');
+      hermesLiveHome?.paintTranscript?.('HERMES LIVE · Cloudy stopped');
     }
   } catch { /* ignore */ }
 
@@ -2331,6 +2329,7 @@ export function initHermesBoxChat({
 
     try { void Promise.resolve(windowRef?.__gevHermesLiveBroadcast?.stop?.()).catch(() => {}); } catch { /* ignore */ }
     try { storage?.setItem?.('gev:cloudy-stopped', '1'); } catch { /* ignore */ }
+    try { storage?.setItem?.('gev:auto-pilot-user-stop', '1'); } catch { /* ignore */ }
     try { windowRef.__gevCloudyAskAbort?.abort?.(); } catch { /* ignore */ }
     try { windowRef.__gevCloudyAskAbort = new AbortController(); } catch { /* ignore */ }
     try { api?.abortAsk?.(); } catch { /* ignore */ }
@@ -2351,6 +2350,7 @@ export function initHermesBoxChat({
     } catch { /* ignore */ }
     return { ok: true, stopped: true, reason };
   };
+  try { api.stopCloudy = stopCloudyAll; } catch { /* ignore */ }
   try { windowRef.__gevStopCloudy = stopCloudyAll; } catch { /* ignore */ }
 
   const wireStopCloudy = () => {

@@ -225,3 +225,80 @@ test('initHermesBoxChat binds runner and exposes setRunner when DOM elements exi
   assert.equal(typeof chat.setRunner, 'function');
   assert.equal(typeof chat.ask, 'function');
 });
+
+test('Cloudy STOP persists the user stop and scheduled boot callbacks cannot restart it', async () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: (key) => values.delete(key),
+  };
+  const listeners = new Map();
+  const makeEl = (id = '') => ({
+    id,
+    dataset: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {},
+    getAttribute: () => null,
+    append() {},
+    remove() {},
+    replaceChildren() {},
+    scrollIntoView() {},
+    focus() {},
+    addEventListener(type, listener) { listeners.set(`${id}:${type}`, listener); },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    style: {},
+  });
+  const elements = Object.fromEntries([
+    'hermes-agent-card',
+    'hermes-box-chat',
+    'hermes-box-thread',
+    'hermes-box-empty',
+    'hermes-box-input',
+    'hermes-box-send',
+    'hermes-box-stop-cloudy',
+  ].map((id) => [id, makeEl(id)]));
+  const scheduled = [];
+  const mockWindow = {
+    sessionStorage: storage,
+    setTimeout(fn) { scheduled.push(fn); return scheduled.length; },
+    clearTimeout() {},
+    fetch: async () => ({ ok: true, json: async () => ({ present: false }) }),
+    __gevAutoPilot: {
+      stop() {},
+      start() {},
+      isRunning: () => false,
+    },
+  };
+  const mockDoc = {
+    getElementById: (id) => elements[id] || null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    createElement: (tag) => makeEl(tag),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  const chat = initHermesBoxChat({
+    documentRef: mockDoc,
+    windowRef: mockWindow,
+    storage,
+    fetchImpl: mockWindow.fetch,
+  });
+  assert.equal(typeof chat.stopCloudy, 'function');
+
+  listeners.get('hermes-box-stop-cloudy:click')({
+    preventDefault() {},
+    stopPropagation() {},
+  });
+
+  assert.equal(values.get('gev:cloudy-stopped'), '1');
+  assert.equal(values.get('gev:auto-pilot-user-stop'), '1');
+  assert.equal(values.get('gev:auto-pilot'), 'off');
+  assert.equal(chat.director.isRunning(), false);
+
+  for (const callback of scheduled.splice(0)) await callback();
+  assert.equal(chat.director.isRunning(), false);
+  assert.equal(values.get('gev:auto-pilot-user-stop'), '1');
+});

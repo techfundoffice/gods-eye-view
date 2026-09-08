@@ -2,6 +2,7 @@
  * Hermes Live Broadcast — Gemini Multimodal Live session.
  * Screenshot Player JPEG + slide text → Live WS → 24 kHz PCM + output transcript.
  * API key stays server-side.
+ * GEV_HERMES_LIVE_RECONNECT_V1 — auto-reconnect on WS close while active
  */
 import WebSocket from 'ws';
 
@@ -35,17 +36,32 @@ export function createHermesLiveGeminiSession({
   let setupDone = false;
   let lastError = '';
   let transcriptBuf = '';
+  let reconnectTimer = null;
+  let reconnectAttempt = 0;
+  let phase = 'idle';
   const audioClients = new Set();
+
+  function clearReconnect() {
+    if (reconnectTimer) {
+      try { clearTimeout(reconnectTimer); } catch { /* ignore */ }
+      reconnectTimer = null;
+    }
+  }
 
   function status(extra = {}) {
     const s = {
       active,
       setupDone,
+      live: Boolean(active && ws && ws.readyState === 1 && setupDone),
+      connecting: Boolean(active && ws && ws.readyState === 0),
+      phase,
       model: models[modelIndex] || '',
       lastError: lastError || '',
       transcript: transcriptBuf.slice(-500),
+      reconnectAttempt,
       ...extra,
     };
+    if (extra.phase) phase = extra.phase;
     try { onStatus?.(s); } catch { /* ignore */ }
     return s;
   }
@@ -62,15 +78,42 @@ export function createHermesLiveGeminiSession({
   function pushTranscript(text, finished = false) {
     const t = String(text || '').trim();
     if (!t) return;
-    if (finished) transcriptBuf = `${transcriptBuf} ${t}`.trim().slice(-2000);
-    else transcriptBuf = `${transcriptBuf} ${t}`.trim().slice(-2000);
+    transcriptBuf = `${transcriptBuf} ${t}`.trim().slice(-2000);
     try { onTranscript?.(t, { finished, full: transcriptBuf }); } catch { /* ignore */ }
   }
 
   function closeWs() {
     setupDone = false;
-    try { ws?.close?.(); } catch { /* ignore */ }
+    try {
+      if (ws) {
+        ws.removeAllListeners?.();
+        ws.close?.();
+      }
+    } catch { /* ignore */ }
     ws = null;
+  }
+
+  function scheduleReconnect(reason = 'close') {
+    if (!active) return;
+    clearReconnect();
+    const attempt = reconnectAttempt;
+    // Cap backoff ~30s; keep trying while homepage default wants Live on.
+    const delay = Math.min(30000, 1200 * Math.max(1, 2 ** Math.min(attempt, 4)));
+    phase = 'reconnecting';
+    status({ phase: 'reconnecting', reason, delayMs: delay });
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (!active) return;
+      reconnectAttempt += 1;
+      // After a few fails, rotate model; otherwise stick with current.
+      if (reconnectAttempt > 0 && reconnectAttempt % 3 === 0 && modelIndex < models.length - 1) {
+        modelIndex += 1;
+      } else if (reconnectAttempt > 0 && reconnectAttempt % 6 === 0) {
+        modelIndex = 0;
+      }
+      console.info('[Hermes Live Gemini] reconnect', reason, 'attempt', reconnectAttempt, 'model', models[modelIndex]);
+      connect({ fromReconnect: true });
+    }, delay);
   }
 
   function handleServerMessage(raw) {
@@ -85,6 +128,7 @@ export function createHermesLiveGeminiSession({
     if (msg.setupComplete != null || msg.setupComplete === true || Object.prototype.hasOwnProperty.call(msg, 'setupComplete')) {
       setupDone = true;
       lastError = '';
+      reconnectAttempt = 0;
       status({ phase: 'ready' });
       // Kick narration once setup completes
       sendClientContent(
@@ -98,7 +142,6 @@ export function createHermesLiveGeminiSession({
     if (sc.outputTranscription?.text) {
       pushTranscript(sc.outputTranscription.text, Boolean(sc.outputTranscription.finished));
     }
-    // Some payloads nest transcription at turn level
     if (sc.modelTurn?.parts) {
       for (const part of sc.modelTurn.parts) {
         if (part?.inlineData?.data && (/audio\/pcm/i.test(part.inlineData.mimeType || 'audio/pcm') || !part.inlineData.mimeType || /audio/i.test(part.inlineData.mimeType))) {
@@ -111,7 +154,7 @@ export function createHermesLiveGeminiSession({
     if (sc.turnComplete) status({ phase: 'turn-complete' });
   }
 
-  function connect() {
+  function connect({ fromReconnect = false } = {}) {
     const key = String(getApiKey?.() || '').trim();
     if (!key) {
       lastError = 'Gemini API key missing';
@@ -120,8 +163,9 @@ export function createHermesLiveGeminiSession({
     }
     const model = models[modelIndex] || models[0];
     const url = `${GEMINI_LIVE_WS}?key=${encodeURIComponent(key)}`;
+    clearReconnect();
     closeWs();
-    status({ phase: 'connecting', model });
+    status({ phase: 'connecting', model, fromReconnect });
     ws = new WebSocketImpl(url);
     ws.on('open', () => {
       const setup = {
@@ -154,16 +198,23 @@ export function createHermesLiveGeminiSession({
     });
     ws.on('close', (code, reason) => {
       const r = reason?.toString?.() || '';
-      if (active && !setupDone && modelIndex < models.length - 1) {
+      const hadSetup = setupDone;
+      setupDone = false;
+      ws = null;
+      // First connection: try next model if setup never completed.
+      if (active && !hadSetup && !fromReconnect && modelIndex < models.length - 1 && reconnectAttempt === 0) {
         modelIndex += 1;
         status({ phase: 'retry-model', code, reason: r });
         connect();
         return;
       }
       if (active) {
-        lastError = lastError || `WebSocket closed (${code}) ${r}`.trim();
+        lastError = `WebSocket closed (${code}) ${r}`.trim();
+        onError?.(lastError);
+        status({ phase: 'closed', code, reason: r });
+        scheduleReconnect(`close-${code}`);
+        return;
       }
-      setupDone = false;
       status({ phase: 'closed', code, reason: r });
     });
     return status({ phase: 'connecting' });
@@ -212,15 +263,36 @@ export function createHermesLiveGeminiSession({
   function start() {
     active = true;
     modelIndex = 0;
+    reconnectAttempt = 0;
     transcriptBuf = '';
     lastError = '';
+    clearReconnect();
     return connect();
   }
 
   function stop() {
     active = false;
+    clearReconnect();
     closeWs();
     return status({ phase: 'stopped' });
+  }
+
+  function ensureLive(reason = 'ensure') {
+    if (!active) {
+      return start();
+    }
+    if (ws && ws.readyState === 1 && setupDone) {
+      return status({ phase: phase || 'ready', already: true, reason });
+    }
+    if (ws && ws.readyState === 0) {
+      return status({ phase: 'connecting', already: true, reason });
+    }
+    // Dead or half-open while still marked active — reconnect now.
+    clearReconnect();
+    reconnectAttempt = 0;
+    lastError = '';
+    console.info('[Hermes Live Gemini] ensureLive reconnect', reason);
+    return connect({ fromReconnect: true });
   }
 
   function addAudioClient(client) {
@@ -235,12 +307,16 @@ export function createHermesLiveGeminiSession({
   return {
     start,
     stop,
+    ensureLive,
     sendJpegFrame,
     sendSlideNarration,
     sendClientContent,
     addAudioClient,
     removeAudioClient,
     getStatus: () => status(),
+    /** Wanted-on flag (may be true while WS is down). */
     isActive: () => active,
+    /** Actually ready to emit PCM. */
+    isLive: () => Boolean(active && ws && ws.readyState === 1 && setupDone),
   };
 }
