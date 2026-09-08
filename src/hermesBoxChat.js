@@ -2325,10 +2325,30 @@ export function initHermesBoxChat({
 
   const stopCloudyAll = (reason = 'stop-button') => {
     try { hermesLiveHome?.stop?.(); } catch { /* ignore */ }
-    // Homepage default-on: Stop Cloudy mutes THIS browser only.
-    // Do NOT POST /hermes-live-broadcast/stop — that set lastAction=stop and left
-    // every visitor silent until ADMIN START / Vite restart (1011 dead-session class of bug).
-    // ADMIN pane still has its own STOP for the shared Gemini session.
+    try {
+      const request = typeof fetchImpl === 'function'
+        ? fetchImpl('/api/admin/hermes-live-broadcast/stop', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'X-GEV-Admin': '1',
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: '{}',
+        }).then(async (response) => {
+          if (!response?.ok) {
+            const payload = await response?.json?.().catch?.(() => ({}));
+            throw new Error(payload?.error?.message || `Cloudy server stop failed (${response?.status || 0})`);
+          }
+          return { ok: true, status: response.status };
+        })
+        : Promise.resolve({ ok: false, status: 0 });
+      windowRef.__gevCloudyStopRequest = request.catch((error) => {
+        console.warn('[Cloudy STOP]', error?.message || error);
+        return { ok: false, status: 0, error: error?.message || String(error) };
+      });
+    } catch { /* local shutdown below must still complete */ }
 
     try { void Promise.resolve(windowRef?.__gevHermesLiveBroadcast?.stop?.()).catch(() => {}); } catch { /* ignore */ }
     try { storage?.setItem?.('gev:cloudy-stopped', '1'); } catch { /* ignore */ }

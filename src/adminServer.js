@@ -248,11 +248,16 @@ export function createAdminMiddleware({
   });
 
   let hermesLiveSlideTimer = null;
+  let hermesLiveSlideStartTimer = null;
   let hermesLiveSlideIndex = 0;
   let hermesLiveSilenceTimer = null;
   const HERMES_LIVE_SILENCE_MS = 22000;
 
   function stopHermesLiveSlideshow() {
+    if (hermesLiveSlideStartTimer) {
+      clearTimeout(hermesLiveSlideStartTimer);
+      hermesLiveSlideStartTimer = null;
+    }
     if (hermesLiveSlideTimer) {
       clearInterval(hermesLiveSlideTimer);
       hermesLiveSlideTimer = null;
@@ -301,8 +306,27 @@ export function createAdminMiddleware({
     stopHermesLiveSlideshow();
     hermesLiveSlideIndex = 0;
     // Wait briefly for Gemini setupComplete, then feed; then every 8s
-    setTimeout(() => { try { feedHermesLiveSlide(); } catch {} }, 2500);
+    hermesLiveSlideStartTimer = setTimeout(() => {
+      hermesLiveSlideStartTimer = null;
+      try { feedHermesLiveSlide(); } catch {}
+    }, 2500);
     hermesLiveSlideTimer = setInterval(() => { try { feedHermesLiveSlide(); } catch {} }, 8000);
+  }
+
+  function stopHermesLiveSession() {
+    hermesLiveSession.active = false;
+    hermesLiveSession.updatedAt = new Date().toISOString();
+    hermesLiveSession.lastAction = 'stop';
+    try { stopHermesLiveSlideshow(); } catch {}
+    try { hermesLiveGemini.stop(); } catch {}
+    console.info('[Hermes Live Broadcast] session stopped');
+    return {
+      ...hermesLiveSecret.publicStatus(),
+      session: { ...hermesLiveSession },
+      state: 'stopped',
+      transcript: hermesLiveTranscript,
+      lastError: hermesLiveLastError,
+    };
   }
 
   /** Homepage default: arm Live when a Gemini key is present (no ADMIN click). */
@@ -310,7 +334,7 @@ export function createAdminMiddleware({
     try {
       if (!hermesLiveSecret.publicStatus().present) return { ok: false, reason: 'missing-key' };
       // Honor explicit ADMIN/home STOP until START or process restart.
-      if (hermesLiveSession.lastAction === 'stop' && reason !== 'boot' && reason !== 'silence-watchdog') {
+      if (hermesLiveSession.lastAction === 'stop') {
         return { ok: false, reason: 'operator-stopped' };
       }
       // GEV_HERMES_LIVE_SILENCE_WATCHDOG_V1: only isLive() counts as already-live.
@@ -674,6 +698,19 @@ export function createAdminMiddleware({
           });
           return;
         }
+      }
+
+      // The homepage exposes STOP to every viewer. The custom request header
+      // above prevents cross-origin form posts, while this narrow stop-only
+      // route deliberately does not require an ADMIN session.
+      if (
+        first === 'hermes-live-broadcast'
+        && segments.length === 2
+        && second === 'stop'
+        && req.method === 'POST'
+      ) {
+        sendJson(res, 200, stopHermesLiveSession());
+        return;
       }
 
       // Everything past this point is operator-only.
@@ -1099,19 +1136,7 @@ export function createAdminMiddleware({
           return;
         }
         if (segments.length === 2 && second === 'stop' && req.method === 'POST') {
-          session.active = false;
-          session.updatedAt = new Date().toISOString();
-          session.lastAction = 'stop';
-          try { stopHermesLiveSlideshow(); } catch {}
-          try { hermesLiveGemini.stop(); } catch {}
-          console.info('[Hermes Live Broadcast] session stopped');
-          sendJson(res, 200, {
-            ...hermesLiveSecret.publicStatus(),
-            session: publicSession(),
-            state: 'stopped',
-            transcript: hermesLiveTranscript,
-            lastError: hermesLiveLastError,
-          });
+          sendJson(res, 200, stopHermesLiveSession());
           return;
         }
         if (segments.length === 2 && second === 'frame' && req.method === 'POST') {

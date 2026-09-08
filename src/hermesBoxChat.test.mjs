@@ -260,11 +260,15 @@ test('Cloudy STOP persists the user stop and scheduled boot callbacks cannot res
     'hermes-box-stop-cloudy',
   ].map((id) => [id, makeEl(id)]));
   const scheduled = [];
+  const fetchCalls = [];
   const mockWindow = {
     sessionStorage: storage,
     setTimeout(fn) { scheduled.push(fn); return scheduled.length; },
     clearTimeout() {},
-    fetch: async () => ({ ok: true, json: async () => ({ present: false }) }),
+    fetch: async (url, options = {}) => {
+      fetchCalls.push({ url, options });
+      return { ok: true, status: 200, json: async () => ({ present: false }) };
+    },
     __gevAutoPilot: {
       stop() {},
       start() {},
@@ -292,11 +296,16 @@ test('Cloudy STOP persists the user stop and scheduled boot callbacks cannot res
     preventDefault() {},
     stopPropagation() {},
   });
+  await mockWindow.__gevCloudyStopRequest;
 
   assert.equal(values.get('gev:cloudy-stopped'), '1');
   assert.equal(values.get('gev:auto-pilot-user-stop'), '1');
   assert.equal(values.get('gev:auto-pilot'), 'off');
   assert.equal(chat.director.isRunning(), false);
+  const stopCalls = fetchCalls.filter((entry) => entry.url === '/api/admin/hermes-live-broadcast/stop');
+  assert.equal(stopCalls.length, 1);
+  assert.equal(stopCalls[0].options.method, 'POST');
+  assert.equal(stopCalls[0].options.headers['X-GEV-Admin'], '1');
 
   for (const callback of scheduled.splice(0)) await callback();
   assert.equal(chat.director.isRunning(), false);

@@ -612,6 +612,25 @@ test('native Replit Login routes are delegated while protected ADMIN routes stay
   assert.equal(protectedRoute.body.error.kind, 'auth');
 });
 
+test('homepage Cloudy STOP can stop Hermes Live without an ADMIN session', async () => {
+  const { middleware } = harness();
+  const stopped = await call(middleware, {
+    method: 'POST',
+    url: '/hermes-live-broadcast/stop',
+    headers: WRITE,
+    body: {},
+  });
+  assert.equal(stopped.status, 200);
+  assert.equal(stopped.body.state, 'stopped');
+  assert.equal(stopped.body.session.active, false);
+  assert.equal(stopped.body.session.lastAction, 'stop');
+
+  const status = await call(middleware, { url: '/hermes-live-broadcast' });
+  assert.equal(status.status, 200);
+  assert.equal(status.body.session.active, false);
+  assert.equal(status.body.session.lastAction, 'stop');
+});
+
 test('a successful login reports the session it just minted', async () => {
   const { middleware } = harness();
   // The request that carried the password has no session cookie on it, so the
