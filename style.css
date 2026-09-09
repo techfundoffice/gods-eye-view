@@ -23863,7 +23863,7 @@ body > #cesium-credits,
   position: absolute !important;
   z-index: 12 !important;
   top: 50% !important;
-  right: 6px !important;
+  right: 18px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -24025,3 +24025,57 @@ body.ui-clean-view #ccai-weather-desk-panel {
 #left-panel-stack > #cctv-panel { order: 5 !important; }
 #left-panel-stack > #youtube-panel { order: 6 !important; }
 #left-panel-stack > #global-context-panel { order: 7 !important; }
+
+/* C1 — Hermes Live Broadcast Start/Stop on homepage left-yt chrome */
+#left-yt-chrome .left-yt-row-hermes-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 4px;
+  border-top: 1px solid rgba(120, 160, 220, 0.18);
+}
+#left-yt-chrome .left-hermes-live-label {
+  flex: 1 1 100%;
+  font-size: 9px;
+  letter-spacing: 0.4px;
+  text-transform: none;
+  color: rgba(210, 230, 255, 0.92);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  line-height: 1.25;
+}
+#left-yt-chrome .left-hermes-live-btn {
+  min-width: 52px;
+  padding: 3px 8px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+#left-yt-chrome .left-hermes-live-status {
+  margin-left: auto;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: rgba(180, 210, 255, 0.85);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(20, 40, 70, 0.45);
+  border: 1px solid rgba(120, 160, 220, 0.22);
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#left-yt-chrome .left-hermes-live-status[data-state="active"],
+#left-yt-chrome .left-yt-row-hermes-live.is-live .left-hermes-live-status {
+  color: #7dffb0;
+  border-color: rgba(80, 220, 140, 0.45);
+}
+#left-yt-chrome .left-hermes-live-status.warn,
+#left-yt-chrome .left-hermes-live-status[data-state="error"],
+#left-yt-chrome .left-hermes-live-status[data-state="missing"] {
+  color: #ffb070;
+  border-color: rgba(220, 140, 80, 0.45);
+}
+#left-yt-chrome .left-yt-row-hermes-live.is-live {
+  box-shadow: inset 0 0 0 1px rgba(80, 220, 140, 0.28);
+}

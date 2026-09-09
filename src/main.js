@@ -33,6 +33,7 @@ import { startSettingsSummaryTicker } from './settingsSummaryTicker.js';
 import { initLeftNavAutoscroll } from './leftNavAutoscroll.js';
 import { initLeftYtChrome } from './leftYtChrome.js';
 import { initLeftCcaiWeatherDesk } from './leftCcaiWeatherDesk.js';
+import { initLeftHermesLiveBroadcast } from './leftHermesLiveBroadcast.js';
 import { initImageLibrary } from './imageLibrary.js';
 import { initHomeVideo, SECONDARY_ROOT_ID } from './homeVideo.js';
 import { initScreenshotPlayer } from './screenshotPlayer.js';
@@ -308,6 +309,7 @@ async function init() {
     try { initLeftNavAutoscroll(document); } catch (err) { console.warn('[left-nav-autoscroll]', err); }
     try { initLeftYtChrome(document); } catch (err) { console.warn('[left-yt-chrome]', err); }
     try { initLeftCcaiWeatherDesk(document); } catch (err) { console.warn('[left-ccai-weather-desk]', err); }
+    try { initLeftHermesLiveBroadcast(document); } catch (err) { console.warn('[left-hermes-live]', err); }
      try { initHomeVideo(document, { muted: true }); } catch (err) { console.warn('[home-video]', err); }
      try { initTrendingCommentator(document); }
      catch (err) { console.warn('[split-view]', err); }
@@ -793,6 +795,7 @@ async function init() {
     try { initLeftNavAutoscroll(document); } catch (err) { console.warn('[left-nav-autoscroll]', err); }
     try { initLeftYtChrome(document); } catch (err) { console.warn('[left-yt-chrome]', err); }
     try { initLeftCcaiWeatherDesk(document); } catch (err) { console.warn('[left-ccai-weather-desk]', err); }
+    try { initLeftHermesLiveBroadcast(document); } catch (err) { console.warn('[left-hermes-live]', err); }
      try { initHomeVideo(document, { muted: true }); } catch (err) { console.warn('[home-video]', err); }
      try { initTrendingCommentator(document); }
      catch (err) { console.warn('[split-view]', err); }
