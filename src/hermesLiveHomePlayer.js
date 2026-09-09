@@ -503,7 +503,10 @@ export function createHermesLiveHomePlayer({
           }
           if (j.error) paintAdminError(j.error);
         } catch {
-          if (ev.data) paintTranscript(ev.data);
+          if (ev.data) {
+            if (isTickerUnsafeText(ev.data)) paintAdminError(ev.data);
+            else paintTranscript(ev.data);
+          }
         }
       });
       es.addEventListener('status', (ev) => {

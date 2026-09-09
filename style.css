@@ -23858,6 +23858,38 @@ body > #cesium-credits,
   border: 0 !important;
 }
 
+/* Keep the YouTube/Cloudy rail control visible even when its header scrolls. */
+#youtube-comments-panel > .youtube-comments-edge-toggle {
+  position: absolute !important;
+  z-index: 12 !important;
+  top: 50% !important;
+  right: 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  height: 54px !important;
+  padding: 0 !important;
+  transform: translateY(-50%) !important;
+  border: 1px solid rgba(0, 212, 255, 0.72) !important;
+  border-radius: 9px !important;
+  background: rgba(5, 14, 20, 0.96) !important;
+  color: #8cecff !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+  box-shadow: 4px 0 14px rgba(0, 212, 255, 0.2) !important;
+  opacity: 1 !important;
+}
+
+#youtube-comments-panel > .youtube-comments-edge-toggle:hover,
+#youtube-comments-panel > .youtube-comments-edge-toggle:focus-visible {
+  color: #fff !important;
+  border-color: #8cecff !important;
+  background: rgba(0, 80, 102, 0.98) !important;
+  outline: 2px solid rgba(140, 236, 255, 0.38) !important;
+  outline-offset: 2px !important;
+}
+
 
 /* === GEV_LEFT_STACK_SCROLL_V2_CHILDREN ===
    Every non-sticky direct child stays in the one rail scroll flow. */

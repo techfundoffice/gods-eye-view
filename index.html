@@ -178,6 +178,14 @@
          this rail surface never owns connection state. -->
     <section id="youtube-comments-panel" class="panel-collapsible" data-panel-id="youtube-comments-panel" aria-label="Youtube Chat">
       <div class="panel-glow"></div>
+      <button
+        type="button"
+        class="panel-collapse-btn youtube-comments-edge-toggle"
+        data-collapse-target="youtube-comments-panel"
+        title="Collapse Youtube Chat"
+        aria-label="Collapse Youtube Chat"
+        aria-expanded="true"
+      >▶</button>
       <div class="youtube-comments-panel-inner">
         <div id="youtube-chat-brand" class="youtube-chat-brand" data-turn-state="idle">
           <div id="youtube-chat-activity" class="youtube-chat-activity" data-state="idle" role="status" aria-live="polite">
@@ -475,7 +483,6 @@
               <span id="youtube-all-comments-title" class="panel-title youtube-topchat-title">Top chat</span><span class="youtube-topchat-sort" aria-label="Chat sort" hidden>Top chat <span aria-hidden="true">⌄</span></span>
               <span id="youtube-comments-count" class="youtube-comments-count" title="Loaded comment threads">0</span>
               <span class="panel-divider"></span>
-              <button class="panel-collapse-btn" data-collapse-target="youtube-comments-panel" title="Collapse panel">◀</button>
             </div>
             <header class="youtube-chat-card-header hermes-agent-header youtube-chat-channel-status" data-moved-channel-status="1">
               <span class="hermes-agent-pulse" aria-hidden="true"></span>

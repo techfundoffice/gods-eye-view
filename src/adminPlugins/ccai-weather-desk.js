@@ -1,7 +1,7 @@
 /**
  * ADMIN plugin: CCAI Weather Desk
  * Poll YouTube weather live captions → Gemini desk JSON → Screenshot Player
- * (raw YT frame + CCAI synthesized desk slide).
+ * (CCAI-branded live frame + synthesized desk slide).
  */
 
 import { createAdminClient, ADMIN_REQUEST_HEADER } from '../adminConsole.js';
@@ -51,7 +51,7 @@ export function renderCcaiWeatherDeskPane(container, context = {}) {
     doc,
     'p',
     'admin-ccai-weather-desk-note',
-    'Ingest FOX Weather (or any YouTube live) captions → CCAI desk JSON → Screenshot Player (YT frame + desk slide) → Hermes Live speak (24 kHz PCM + ticker). Wire needs Gemini Live credits.',
+    'Ingest YouTube weather live captions → CCAI desk JSON → Screenshot Player (CCAI-branded live frame + desk slide) → Hermes Live speak (24 kHz PCM + ticker).',
   );
   const status = el(doc, 'p', 'admin-ccai-weather-desk-status', 'Loading…');
   status.id = 'admin-ccai-weather-desk-status';
@@ -253,6 +253,6 @@ export function renderCcaiWeatherDeskPane(container, context = {}) {
 export default {
   id: CCAI_WEATHER_DESK_PLUGIN_ID,
   label: CCAI_WEATHER_DESK_PLUGIN_LABEL,
-  description: 'Ingest YouTube weather live captions into CCAI desk slides and YT frames for Screenshot Player.',
+  description: 'Ingest YouTube weather live captions into CCAI-branded live frames and desk slides for Screenshot Player.',
   render: renderCcaiWeatherDeskPane,
 };

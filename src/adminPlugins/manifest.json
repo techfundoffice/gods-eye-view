@@ -74,7 +74,7 @@
   {
     "id": "ccai-weather-desk",
     "label": "CCAI Weather Desk",
-    "description": "Ingest YouTube weather live captions into CCAI desk slides and YT frames for Screenshot Player.",
+    "description": "Ingest YouTube weather live captions into CCAI-branded live frames and desk slides for Screenshot Player.",
     "module": "./ccai-weather-desk.js"
   }
 ]
