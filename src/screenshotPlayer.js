@@ -18,6 +18,186 @@ export function normalizeScreenshotSize(value) {
   return SCREENSHOT_PLAYER_SIZES.includes(size) ? size : SCREENSHOT_PLAYER_DEFAULT_SIZE;
 }
 
+
+export const SCREENSHOT_TICKER_SPEED_PX_PER_SEC = 50;
+export const SCREENSHOT_TICKER_SEP = '   ·   ';
+export const SCREENSHOT_TICKER_TEXT_EVENT = 'gev:screenshot-ticker-text';
+
+/**
+ * Seamless horizontal marquee: constant px/s via transform + rAF.
+ * Loop distance = offset between duplicate spans (includes flex gap).
+ * Text updates remasure without restarting from 0 (no yank).
+ */
+export function createScreenshotTickerController(tickerRoot, {
+  windowRef = globalThis,
+  speedPxPerSec = SCREENSHOT_TICKER_SPEED_PX_PER_SEC,
+} = {}) {
+  if (!tickerRoot) return null;
+  const doc = tickerRoot.ownerDocument || windowRef.document;
+  const win = doc.defaultView || windowRef;
+  let track = tickerRoot.querySelector('.gev-screenshot-player-ticker-track');
+  if (!track) {
+    const viewport = tickerRoot.querySelector('.gev-screenshot-player-ticker-viewport') || tickerRoot;
+    track = doc.createElement('div');
+    track.className = 'gev-screenshot-player-ticker-track';
+    viewport.appendChild(track);
+  }
+
+  const ensureCopies = () => {
+    let nodes = [...track.querySelectorAll('.gev-screenshot-player-ticker-text')];
+    if (!nodes.length) {
+      const a = doc.createElement('span');
+      a.className = 'gev-screenshot-player-ticker-text';
+      a.textContent = 'CLOUD COMPUTER AI · WEATHER DESK · Forecast updating';
+      track.appendChild(a);
+      nodes = [a];
+    }
+    while (nodes.length < 2) {
+      const clone = nodes[0].cloneNode(true);
+      clone.setAttribute('aria-hidden', 'true');
+      track.appendChild(clone);
+      nodes.push(clone);
+    }
+    // Keep exactly two copies for a clean -segmentWidth loop.
+    for (let i = 2; i < nodes.length; i += 1) nodes[i].remove();
+    return [...track.querySelectorAll('.gev-screenshot-player-ticker-text')];
+  };
+
+  let texts = ensureCopies();
+  let offset = 0;
+  let segmentWidth = 0;
+  let raf = 0;
+  let lastTs = 0;
+  let currentLine = String(texts[0]?.textContent || '').trim();
+  let hermesOwned = false;
+  let stopped = false;
+  const mq = typeof win.matchMedia === 'function'
+    ? win.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+  const reducedMotion = () => Boolean(mq?.matches);
+
+  const padLine = (line) => {
+    const raw = String(line || '').replace(/\s+/g, ' ').trim() || 'CLOUD COMPUTER AI · WEATHER DESK · Forecast updating';
+    const viewport = tickerRoot.querySelector('.gev-screenshot-player-ticker-viewport') || tickerRoot;
+    const minPx = Math.max(320, (viewport.getBoundingClientRect?.().width || 320) * 1.15);
+    // ~6.2px per char at 10px mono + letter-spacing
+    let out = raw;
+    let guard = 0;
+    while (out.length * 6.2 < minPx && guard < 12) {
+      out = `${out}${SCREENSHOT_TICKER_SEP}${raw}`;
+      guard += 1;
+    }
+    return out;
+  };
+
+  const measure = () => {
+    texts = ensureCopies();
+    // Loop unit = first copy through start of second (includes flex gap).
+    const a = texts[0];
+    const b = texts[1];
+    const leftA = a.offsetLeft;
+    const leftB = b.offsetLeft;
+    let w = leftB - leftA;
+    if (!(w > 1)) {
+      const gap = Number.parseFloat(win.getComputedStyle?.(track)?.columnGap || win.getComputedStyle?.(track)?.gap || '0') || 0;
+      w = a.getBoundingClientRect().width + gap;
+    }
+    if (!(w > 1)) w = Math.max(1, track.scrollWidth / 2);
+    segmentWidth = w;
+    return segmentWidth;
+  };
+
+  const applyTransform = () => {
+    if (segmentWidth > 0) {
+      offset = ((offset % segmentWidth) + segmentWidth) % segmentWidth;
+    } else {
+      offset = 0;
+    }
+    track.style.transform = `translate3d(${-offset}px, 0, 0)`;
+  };
+
+  const tick = (ts) => {
+    if (stopped) return;
+    raf = win.requestAnimationFrame(tick);
+    if (reducedMotion()) {
+      lastTs = ts;
+      return;
+    }
+    if (!lastTs) {
+      lastTs = ts;
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+    lastTs = ts;
+    if (!(segmentWidth > 1)) measure();
+    offset += speedPxPerSec * dt;
+    applyTransform();
+  };
+
+  const setText = (line, { hermes = false, force = false } = {}) => {
+    if (stopped) return;
+    const nextRaw = String(line || '').replace(/\s+/g, ' ').trim();
+    if (!nextRaw) return;
+    if (hermes) {
+      hermesOwned = true;
+      tickerRoot.setAttribute('data-hermes-live-transcript', '1');
+    } else if (hermesOwned && !force) {
+      return;
+    }
+    const display = padLine(nextRaw);
+    if (display === currentLine) return;
+    currentLine = display;
+    texts = ensureCopies();
+    for (const node of texts) node.textContent = display;
+    // Remeasure; keep continuous velocity — wrap offset into new period (no jump to 0).
+    measure();
+    applyTransform();
+  };
+
+  const clearHermesOwnership = () => {
+    hermesOwned = false;
+    tickerRoot.removeAttribute('data-hermes-live-transcript');
+  };
+
+  const onTickerEvent = (ev) => {
+    const detail = ev?.detail || {};
+    const line = detail.text ?? detail.line;
+    if (line == null) return;
+    setText(line, { hermes: detail.hermes === true, force: detail.force === true });
+  };
+
+  track.classList.add('is-js-marquee');
+  tickerRoot.dataset.smoothTicker = '1';
+  // Kill any leftover CSS animation inline so HMR/cascade cannot reintroduce hitching.
+  track.style.animation = 'none';
+  track.style.willChange = 'transform';
+
+  measure();
+  applyTransform();
+  if (!reducedMotion()) {
+    raf = win.requestAnimationFrame(tick);
+  }
+  win.addEventListener?.(SCREENSHOT_TICKER_TEXT_EVENT, onTickerEvent);
+
+  return {
+    setText,
+    clearHermesOwnership,
+    isHermesOwned: () => hermesOwned,
+    measure,
+    getOffset: () => offset,
+    getSegmentWidth: () => segmentWidth,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      if (raf) win.cancelAnimationFrame(raf);
+      raf = 0;
+      win.removeEventListener?.(SCREENSHOT_TICKER_TEXT_EVENT, onTickerEvent);
+    },
+  };
+}
+
+
 let mountedController = null;
 
 export function readScreenshotSize(storage = globalThis.localStorage) {
@@ -122,6 +302,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   const tickerTexts = tickerRoot
     ? [...tickerRoot.querySelectorAll('.gev-screenshot-player-ticker-text')]
     : [];
+  const tickerCtrl = createScreenshotTickerController(tickerRoot, { windowRef: doc.defaultView || globalThis });
 
   const sizeButtons = [...root.querySelectorAll('[data-home-video-size]')];
   const minimizeButton = root.querySelector('[data-home-video-minimize]');
@@ -157,10 +338,15 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   };
 
   const syncTicker = () => {
-    if (!tickerTexts.length) return;
     // Horizontal tape: current weather slide titles only (no resolution / looping chrome).
+    // Soft update via rAF marquee — never yank scrollLeft / restart CSS keyframes.
     const line = playlistTickerLine()
       || 'CLOUD COMPUTER AI · WEATHER DESK · Forecast updating';
+    if (tickerCtrl) {
+      tickerCtrl.setText(line, { hermes: false });
+      return;
+    }
+    if (!tickerTexts.length) return;
     for (const node of tickerTexts) node.textContent = line;
   };
 
@@ -395,7 +581,10 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   }
   let weatherDeskMutations = null;
   if (weatherDesk && typeof win.MutationObserver === 'function') {
-    weatherDeskMutations = new win.MutationObserver(() => syncTicker());
+    weatherDeskMutations = new win.MutationObserver(() => {
+      if (tickerCtrl?.isHermesOwned?.()) return;
+      syncTicker();
+    });
     weatherDeskMutations.observe(weatherDesk, {
       subtree: true,
       childList: true,
@@ -410,6 +599,8 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   refreshTimer = win.setInterval(refresh, SCREENSHOT_PLAYER_REFRESH_MS);
 
   const api = {
+    setTickerText: (line, opts) => tickerCtrl?.setText?.(line, opts),
+    clearHermesTicker: () => tickerCtrl?.clearHermesOwnership?.(),
     getCurrent: () => (playlist[currentIndex]
       ? {
           ...playlist[currentIndex],
@@ -440,6 +631,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
       doc.removeEventListener(SCREENSHOT_PLAYER_UPDATED_EVENT, refresh);
       weatherDeskObserver?.disconnect();
       weatherDeskMutations?.disconnect();
+      tickerCtrl?.stop?.();
       doc.documentElement.style.removeProperty('--broadcast-lower-third-height');
       for (const layer of layers) layer.onload = null;
       mount.replaceChildren();

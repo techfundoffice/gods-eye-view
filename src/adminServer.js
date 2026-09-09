@@ -42,6 +42,9 @@ import { createAdminStore } from './adminStore.js';
 import { publicComposioError } from './composioAdminServer.js';
 import { createOpenRouterAdminSecret, resolveOpenRouterApiKey } from './openrouterAdminSecret.js';
 import { createHermesLiveBroadcastSecret } from './hermesLiveBroadcastSecret.js';
+import { createCcaiWeatherDesk } from './ccaiWeatherDesk.js';
+// GEV_CCAI_DESK_ENABLE_NUDGE_V1
+
 import { createHermesLiveGeminiSession } from './hermesLiveGeminiSession.js';
 import { createGoogleApiSecret, verifyGoogleApiKey, verifyGoogleLibraryIntegrations, GOOGLE_API_LIBRARY_IDS, GOOGLE_API_LIBRARY_NAMES } from './googleApiLibraryServer.js';
 import { normalizeHermesYoutubeAdmin } from './hermesYoutubeAdmin.js';
@@ -234,6 +237,7 @@ export function createAdminMiddleware({
 
   const operatorConfigured = () => Boolean((replitAuth && replitAuth.configured) || auth.configured);
   const hermesLiveSession = { active: false, updatedAt: '', lastAction: '' };
+  const ccaiWeatherDesk = createCcaiWeatherDesk({ hermesSecret: hermesLiveSecret });
   let hermesLiveTranscript = '';
   let hermesLiveLastError = '';
   let hermesLiveLastPcmAt = 0;
@@ -388,6 +392,84 @@ export function createAdminMiddleware({
   if (!hermesLiveSilenceTimer) {
     hermesLiveSilenceTimer = setInterval(() => { try { tickHermesLiveSilenceWatchdog(); } catch { /* ignore */ } }, 5000);
   }
+
+  // C3: CCAI Weather Desk → Hermes Live speak (after fresh desk JSON on tick)
+  ccaiWeatherDesk.setSpeakHermes(async (desk) => {
+    const script = String(desk?.hermesScript || desk?.ticker || desk?.headline || '').trim();
+    if (!script) return { ok: false, error: 'empty hermesScript' };
+    if (!hermesLiveSecret.publicStatus().present) {
+      return { ok: false, error: 'Gemini API key missing — set key in Hermes Live Broadcast' };
+    }
+    try {
+      hermesLiveSession.active = true;
+      if (hermesLiveSession.lastAction === 'stop') {
+        hermesLiveSession.lastAction = 'auto-ccai-desk-tick';
+      } else if (!hermesLiveSession.lastAction) {
+        hermesLiveSession.lastAction = 'auto-ccai-desk-tick';
+      }
+      hermesLiveSession.updatedAt = new Date().toISOString();
+      if (!hermesLiveGemini.isLive?.()) {
+        if (hermesLiveGemini.ensureLive) hermesLiveGemini.ensureLive('ccai-desk-tick', { force: false });
+        else hermesLiveGemini.start();
+        try { startHermesLiveSlideshow(); } catch { /* ignore */ }
+      } else if (!hermesLiveSlideTimer) {
+        try { startHermesLiveSlideshow(); } catch { /* ignore */ }
+      }
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) };
+    }
+    try {
+      const tickerLine = String(desk?.ticker || desk?.headline || script).slice(0, 280);
+      if (tickerLine) hermesLiveTranscript = tickerLine;
+    } catch { /* ignore */ }
+
+    const speak = () => {
+      if (typeof hermesLiveGemini.speakScript === 'function') {
+        return hermesLiveGemini.speakScript(script, {
+          headline: desk?.headline || '',
+          place: desk?.place || '',
+          label: 'CCAI Weather Desk',
+        });
+      }
+      return hermesLiveGemini.sendClientContent(
+        `CCAI Weather Desk on-air script. Speak ONLY these sentences for viewers, verbatim. No preamble:\n${script}`,
+        true,
+      ) ? 'sent' : false;
+    };
+
+    const creditRe = /429|RESOURCE_EXHAUSTED|quota|credit|Billing|RESOURCE/i;
+    let result = speak();
+    if (result === 'sent' || result === true) {
+      const err = hermesLiveLastError || hermesLiveGemini.getStatus?.()?.lastError || '';
+      if (creditRe.test(err)) return { ok: false, error: err, result: 'sent' };
+      console.info('[CCAI Weather Desk] Hermes speak sent', (desk?.headline || '').slice(0, 80));
+      return { ok: true, queued: false, result: 'sent' };
+    }
+    if (result === 'queued') {
+      for (let i = 0; i < 24; i += 1) {
+        await new Promise((r) => setTimeout(r, 500));
+        const st = hermesLiveGemini.getStatus?.() || {};
+        const err = hermesLiveLastError || st.lastError || '';
+        if (creditRe.test(err)) return { ok: false, error: err, queued: true };
+        if (hermesLiveGemini.isLive?.()) {
+          const again = speak();
+          if (again === 'queued') {
+            hermesLiveGemini.sendClientContent(
+              `CCAI Weather Desk on-air script. Speak ONLY these sentences for viewers, verbatim:\n${script}`,
+              true,
+            );
+          }
+          console.info('[CCAI Weather Desk] Hermes speak flushed after queue', (desk?.headline || '').slice(0, 80));
+          return { ok: true, queued: false, result: 'sent' };
+        }
+      }
+      const err = hermesLiveLastError || hermesLiveGemini.getStatus?.()?.lastError || 'Hermes Live not ready (WS/setup timeout)';
+      return { ok: false, error: err, queued: true };
+    }
+    const err = hermesLiveLastError || hermesLiveGemini.getStatus?.()?.lastError || 'Hermes speak send failed';
+    return { ok: false, error: err };
+  });
+
 
 
 
@@ -1078,6 +1160,49 @@ export function createAdminMiddleware({
         }
         sendJson(res,405,{error:{kind:'method',message:'Use GET or POST'}}); return;
       }
+
+      if (first === 'ccai-weather-desk') {
+        if (segments.length === 1 && (req.method === 'GET' || req.method === 'HEAD')) {
+          sendJson(res, 200, ccaiWeatherDesk.getStatus());
+          return;
+        }
+        if (segments.length === 1 && req.method === 'POST') {
+          try {
+            const body = await readJsonBody(req).catch(() => ({}));
+            const patch = {};
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'youtubeVideoId')) {
+              patch.youtubeVideoId = body.youtubeVideoId;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'enabled')) {
+              patch.enabled = body.enabled;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'speakOnTick')) {
+              patch.speakOnTick = body.speakOnTick;
+            }
+            sendJson(res, 200, ccaiWeatherDesk.configure(patch));
+          } catch (error) {
+            sendJson(res, error.status || 400, {
+              error: { kind: error.kind || 'invalid', message: error.message || 'Weather Desk configure failed' },
+            });
+          }
+          return;
+        }
+        if (segments.length === 2 && second === 'tick' && req.method === 'POST') {
+          try {
+            await readJsonBody(req).catch(() => ({}));
+            const status = await ccaiWeatherDesk.tick();
+            sendJson(res, 200, status);
+          } catch (error) {
+            sendJson(res, error.status || 500, {
+              error: { kind: error.kind || 'tick', message: error.message || 'Weather Desk tick failed' },
+            });
+          }
+          return;
+        }
+        sendJson(res, 405, { error: { kind: 'method', message: 'Use GET, POST, or POST /tick' } });
+        return;
+      }
+
       if (first === 'hermes-live-broadcast') {
         const session = hermesLiveSession;
         const publicSession = () => ({ ...session });

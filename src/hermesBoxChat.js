@@ -2279,20 +2279,31 @@ export function initHermesBoxChat({
   const hermesLiveHome = createHermesLiveHomePlayer({ windowRef, documentRef, fetchImpl: windowRef?.fetch?.bind?.(windowRef) || fetch });
   try { windowRef.__gevHermesLiveHome = hermesLiveHome; } catch { /* ignore */ }
 
+  // GEV_HERMES_LIVE_UNMUTE_DEFAULT_V1 — unmuted is the product default on homepage load.
+  // Clear sticky mute from a prior Stop so visitors are not hunting for Tap unlock.
+  // Stop Cloudy still mutes for this page life (sets gev:cloudy-stopped=1); refresh = unmuted again.
+  // Autopilot user-stop is separate and does not mute Hermes Live audio.
+  try {
+    storage?.removeItem?.('gev:cloudy-stopped');
+  } catch { /* ignore */ }
+  const isHermesLiveMuted = () => {
+    try { return storage?.getItem?.('gev:cloudy-stopped') === '1'; } catch { return false; }
+  };
+
   // Homepage default: auto-connect Hermes Live PCM (SSE) + ensure server session
   // when Gemini key is present. Visitors hear narration without ADMIN START.
-  // Respect Stop Cloudy, but one click resumes (clears flag + unlocks AudioContext).
+  // Stop Cloudy mutes until refresh; any first click unlocks AudioContext if browser requires it.
   try {
     const fetchHome = windowRef?.fetch?.bind?.(windowRef) || fetch;
     const kickHermesLiveHome = async () => {
       try {
-        if (isCloudyStopped()) return;
+        if (isHermesLiveMuted()) return;
         // Public status GET also arms server auto-start when key present.
         const st = await fetchHome('/api/admin/hermes-live-broadcast', {
           credentials: 'same-origin',
           headers: { Accept: 'application/json' },
         }).then((r) => r.json()).catch(() => ({}));
-        if (isCloudyStopped()) return;
+        if (isHermesLiveMuted()) return;
         if (st?.present === false) {
           hermesLiveHome?.paintTranscript?.('HERMES LIVE · key required (ADMIN)');
           return;
@@ -2308,19 +2319,16 @@ export function initHermesBoxChat({
             });
           } catch { /* visitors without admin cookie still get public SSE */ }
         }
-        if (isCloudyStopped()) return;
+        if (isHermesLiveMuted()) return;
         hermesLiveHome?.start?.();
         try { hermesLiveHome?.unlockAudio?.(); } catch { /* ignore */ }
       } catch { /* ignore */ }
     };
-    const cloudyStopped = storage?.getItem?.('gev:cloudy-stopped') === '1';
-    if (!cloudyStopped) {
-      windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 900);
-      // Retry once after Vite / Gemini connect settle.
-      windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 4500);
-    } else {
-      hermesLiveHome?.paintTranscript?.('HERMES LIVE · Cloudy stopped');
-    }
+    // Unmute default: always schedule kicks (Stop Cloudy can still cancel via isHermesLiveMuted).
+    windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 400);
+    windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 900);
+    // Retry once after Vite / Gemini connect settle.
+    windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 4500);
   } catch { /* ignore */ }
 
   const stopCloudyAll = (reason = 'stop-button') => {

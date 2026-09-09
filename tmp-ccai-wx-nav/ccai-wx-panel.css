@@ -1,0 +1,84 @@
+
+/* ── CCAI Weather Desk (home left-rail) ───────────────── */
+#ccai-weather-desk-panel {
+  --panel-expanded-width: 360px;
+}
+#left-panel-stack > #ccai-weather-desk-panel {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  z-index: auto;
+  max-height: none;
+  flex: 0 0 auto;
+  min-height: 0;
+  pointer-events: auto;
+  width: 100%;
+  order: 3;
+}
+#left-panel-stack > #scene-panel { order: 4; }
+#left-panel-stack > #ccai-weather-desk-panel .ccai-weather-desk-panel-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-status {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-status[data-state="active"] {
+  color: #a8f7ff;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-status.warn,
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-message.warn {
+  color: #ff9b9b;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-speak-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-auth {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.6px;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-auth a {
+  color: var(--accent);
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-message {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  color: var(--text-dim);
+}
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-status,
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-speak-row,
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-actions,
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-message,
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-auth {
+  display: none;
+}
+body.ui-clean-view #ccai-weather-desk-panel {
+  display: none !important;
+}
+#left-panel-stack > #ccai-weather-desk-panel { order: 3 !important; }
+#left-panel-stack > #scene-panel { order: 4 !important; }
+#left-panel-stack > #cctv-panel { order: 5 !important; }
+#left-panel-stack > #youtube-panel { order: 6 !important; }
+#left-panel-stack > #global-context-panel { order: 7 !important; }

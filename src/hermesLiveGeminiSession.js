@@ -43,6 +43,7 @@ export function createHermesLiveGeminiSession({
   let phase = 'idle';
   let lastPcmAt = 0;
   const audioClients = new Set();
+  let pendingSpeak = null;
 
   function clearReconnect() {
     if (reconnectTimer) {
@@ -141,6 +142,11 @@ export function createHermesLiveGeminiSession({
         `${HERMES_SYSTEM}\n\nBegin now: describe the current Screenshot Player weather slide for viewers.`,
         true,
       );
+      if (pendingSpeak) {
+        const queued = pendingSpeak;
+        pendingSpeak = null;
+        sendClientContent(queued, true);
+      }
       return;
     }
     const sc = msg.serverContent;
@@ -255,7 +261,10 @@ export function createHermesLiveGeminiSession({
     });
   }
 
-  function sendSlideNarration({ headline = '', body = '', place = '' } = {}) {
+  function sendSlideNarration({ headline = '', body = '', place = '', script = '' } = {}) {
+    if (script) {
+      return speakScript(script, { headline, place });
+    }
     const bits = [
       'Screenshot Player slide update for live narration:',
       place && `Place: ${place}`,
@@ -264,6 +273,27 @@ export function createHermesLiveGeminiSession({
       'Speak this as Hermes for the on-air ticker audience.',
     ].filter(Boolean);
     return sendClientContent(bits.join('\n'), true);
+  }
+
+  /**
+   * Speak a desk/hermes script on-air. If WS not ready, queue until setupComplete.
+   * @returns {'sent'|'queued'|false}
+   */
+  function speakScript(script, { headline = '', place = '', label = 'CCAI Weather Desk' } = {}) {
+    const t = String(script || '').trim();
+    if (!t) return false;
+    const bits = [
+      `${label} on-air script. Speak ONLY these sentences for viewers, verbatim. No preamble or meta.`,
+      place && `Place: ${place}`,
+      headline && `Headline: ${headline}`,
+      t,
+    ].filter(Boolean);
+    const msg = bits.join('\n');
+    if (setupDone && ws && ws.readyState === 1) {
+      return sendClientContent(msg, true) ? 'sent' : false;
+    }
+    pendingSpeak = msg;
+    return 'queued';
   }
 
   function start() {
@@ -278,6 +308,7 @@ export function createHermesLiveGeminiSession({
 
   function stop() {
     active = false;
+    pendingSpeak = null;
     clearReconnect();
     closeWs();
     return status({ phase: 'stopped' });
@@ -322,6 +353,7 @@ export function createHermesLiveGeminiSession({
     msSincePcm,
     sendJpegFrame,
     sendSlideNarration,
+    speakScript,
     sendClientContent,
     addAudioClient,
     removeAudioClient,

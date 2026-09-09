@@ -70,5 +70,11 @@
     "label": "Screenshot Player",
     "description": "Upload and manage the persistent home-page screenshot slideshow (#gev-screenshot-player)",
     "module": "./screenshot-player.js"
+  },
+  {
+    "id": "ccai-weather-desk",
+    "label": "CCAI Weather Desk",
+    "description": "Ingest YouTube weather live captions into CCAI desk slides and YT frames for Screenshot Player.",
+    "module": "./ccai-weather-desk.js"
   }
 ]

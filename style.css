@@ -20049,7 +20049,7 @@ body.ui-clean-view #gev-screenshot-player-anchor {
   height: 100%;
   margin: 0;
   padding: 0.4rem 0.35rem 0.45rem;
-  border: 1px solid rgba(255, 210, 74, 0.22);
+  border: 0;
   border-radius: 12px;
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(255, 210, 74, 0.08), transparent 55%),
@@ -21427,7 +21427,7 @@ body.ui-clean-view #gev-screenshot-player-anchor {
   flex-direction: column !important;
   gap: 0.35rem !important;
   padding: 0.35rem 0.4rem 0.45rem !important;
-  border: 1px solid rgba(255, 210, 74, 0.28) !important;
+  border: 0 !important;
   border-radius: 12px !important;
   box-sizing: border-box !important;
 }
@@ -21780,7 +21780,7 @@ body.ui-clean-view #gev-screenshot-player-anchor {
   min-height: 0 !important;
   max-height: 100% !important;
   overflow: hidden !important;
-  border: 1px solid rgba(255, 210, 74, 0.28) !important;
+  border: 0 !important;
   border-radius: 12px !important;
   background: rgba(6, 10, 14, 0.92) !important;
 }
@@ -23515,6 +23515,22 @@ body > #cesium-credits,
 }
 /* === /GEV_SCREENSHOT_TICKER_CNBC_SPEED_V1 === */
 
+/* === GEV_SCREENSHOT_TICKER_SMOOTH_RAF_V1 ===
+   JS rAF marquee owns transform. Disable CSS keyframes (gap + -50% caused seam). */
+.gev-screenshot-player-ticker[data-smooth-ticker="1"] .gev-screenshot-player-ticker-track,
+.gev-screenshot-player-ticker-track.is-js-marquee {
+  animation: none !important;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  gap: 0 !important; /* separator via text padding-right only — exact segment width */
+}
+.gev-screenshot-player-ticker[data-smooth-ticker="1"] .gev-screenshot-player-ticker-text,
+.gev-screenshot-player-ticker-track.is-js-marquee .gev-screenshot-player-ticker-text {
+  padding-right: 3rem !important;
+}
+/* === /GEV_SCREENSHOT_TICKER_SMOOTH_RAF_V1 === */
+
+
 /* === GEV_EAST_RAIL_SINGLE_COLUMN_V1 ===
    Final cascade authority: compact the right rail to an 8px rhythm and keep
    Hermes, Live Comments, and Top Chat in one full-width scrolling column. */
@@ -23837,9 +23853,9 @@ body > #cesium-credits,
   padding-right: 0 !important;
 }
 
-#admin-stamp-stack #youtube-comments-panel #hermes-box-chat,
-#youtube-comments-panel #hermes-box-chat {
-  border-right: 0 !important;
+#hermes-box-chat,
+#hermes-box-chat.hermes-box-chat--grok {
+  border: 0 !important;
 }
 
 
@@ -23893,3 +23909,87 @@ body > #cesium-credits,
 #hermes-box-chat .hermes-box-skills-row {
   align-items: center !important;
 }
+
+/* ── CCAI Weather Desk (home left-rail) ───────────────── */
+#ccai-weather-desk-panel {
+  --panel-expanded-width: 360px;
+}
+#left-panel-stack > #ccai-weather-desk-panel {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  z-index: auto;
+  max-height: none;
+  flex: 0 0 auto;
+  min-height: 0;
+  pointer-events: auto;
+  width: 100%;
+  order: 3;
+}
+#left-panel-stack > #scene-panel { order: 4; }
+#left-panel-stack > #ccai-weather-desk-panel .ccai-weather-desk-panel-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-status {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-status[data-state="active"] {
+  color: #a8f7ff;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-status.warn,
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-message.warn {
+  color: #ff9b9b;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-speak-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-auth {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.6px;
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-auth a {
+  color: var(--accent);
+}
+#left-panel-stack > #ccai-weather-desk-panel .left-ccai-wx-message {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  color: var(--text-dim);
+}
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-status,
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-speak-row,
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-actions,
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-message,
+#ccai-weather-desk-panel.collapsed .left-ccai-wx-auth {
+  display: none;
+}
+body.ui-clean-view #ccai-weather-desk-panel {
+  display: none !important;
+}
+#left-panel-stack > #ccai-weather-desk-panel { order: 3 !important; }
+#left-panel-stack > #scene-panel { order: 4 !important; }
+#left-panel-stack > #cctv-panel { order: 5 !important; }
+#left-panel-stack > #youtube-panel { order: 6 !important; }
+#left-panel-stack > #global-context-panel { order: 7 !important; }

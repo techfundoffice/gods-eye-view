@@ -1,0 +1,26 @@
+
+  <!-- CCAI Weather Desk (home left-rail operator controls; same API as ADMIN plugin) -->
+  <div id="ccai-weather-desk-panel" class="panel-collapsible active" data-panel-id="ccai-weather-desk-panel" aria-label="CCAI Weather Desk">
+    <div class="panel-glow"></div>
+    <div class="ccai-weather-desk-panel-inner">
+      <div class="panel-header">
+        <span class="panel-title">CCAI WEATHER DESK</span>
+        <span class="panel-divider"></span>
+        <button class="panel-collapse-btn" data-collapse-target="ccai-weather-desk-panel" title="Collapse panel">+</button>
+      </div>
+      <p id="left-ccai-wx-status" class="left-ccai-wx-status" role="status" data-state="idle">Loading…</p>
+      <p id="left-ccai-wx-auth" class="left-ccai-wx-auth" hidden>
+        <a href="/?admin=1" target="_blank" rel="noopener">Open ADMIN to sign in</a>
+      </p>
+      <label class="left-ccai-wx-speak-row" for="left-ccai-wx-speak">
+        <input id="left-ccai-wx-speak" type="checkbox" checked />
+        <span>Speak-on-tick (Hermes)</span>
+      </label>
+      <div class="scene-controls left-ccai-wx-actions">
+        <button id="left-ccai-wx-start" class="scene-btn" type="button">START</button>
+        <button id="left-ccai-wx-stop" class="scene-btn scene-btn-danger" type="button">STOP</button>
+        <button id="left-ccai-wx-tick" class="scene-btn" type="button">TICK NOW</button>
+      </div>
+      <p id="left-ccai-wx-message" class="left-ccai-wx-message" hidden></p>
+    </div>
+  </div>

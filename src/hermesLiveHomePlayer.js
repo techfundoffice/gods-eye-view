@@ -6,6 +6,7 @@
  * GEV_HERMES_LIVE_HOME_DEFAULT_V1 — homepage auto-start safe / re-entrant
  * GEV_HERMES_LIVE_HOME_AUDIO_UNLOCK_V2 — queue PCM until gesture; tap chip unlocks
  * GEV_HERMES_LIVE_SILENCE_WATCHDOG_V1 — SSE reconnect + AudioContext resume on silence/visibility
+ * GEV_HERMES_LIVE_UNMUTE_DEFAULT_V1 — unmuted is product default; early chip; first gesture anywhere; gain=1
  */
 export function createHermesLiveHomePlayer({
   windowRef = typeof window !== 'undefined' ? window : null,
@@ -24,6 +25,7 @@ export function createHermesLiveHomePlayer({
   let playlistCache = [];
   let playlistIndex = 0;
   let audioUnlocked = false;
+  let masterGain = null; // unmuted default (gain=1); Stop Cloudy stops the player instead
   let pendingPcm = [];
   const PENDING_PCM_MAX = 24; // ~0.5–1s of Live chunks
   let unlockUiEl = null;
@@ -62,18 +64,81 @@ export function createHermesLiveHomePlayer({
     return [...new Set(nodes)];
   }
 
+
+  const TICKER_UNSAFE_RE = /credits?\s*deplet|ai\s*studio|prepayment|\bbilli|\bquota\b|\bbilling\b|resource[_\s-]?exhausted|\b429\b|insufficient.{0,24}(fund|credit)|payment.?required|exceeded.{0,24}limit|PERMISSION_DENIED|UNAUTHENTICATED|RESOURCE_EXHAUSTED|Gemini HTTP\s*4\d\d/i;
+
+  function isTickerUnsafeText(text) {
+    const t = String(text || '');
+    if (!t.trim()) return false;
+    if (/^\s*ERROR\s*·/i.test(t)) return true;
+    if (TICKER_UNSAFE_RE.test(t)) return true;
+    // raw exception / stack dumps
+    if (/\bError:\s/.test(t) && /\bat\s+\S+/.test(t)) return true;
+    return false;
+  }
+
+  const NEUTRAL_TICKER = 'CCAI WEATHER · STAND BY';
+
+  /** Admin / console only — never scroll billing or API failures on-air. */
+  function paintAdminError(msg) {
+    const raw = String(msg || '').trim();
+    if (!raw) return;
+    try { console.warn?.('[hermes-live] ticker-suppressed:', raw.slice(0, 240)); } catch { /* ignore */ }
+    const line = raw.startsWith('ERROR') ? `HERMES LIVE · ${raw}` : `HERMES LIVE · ERROR · ${raw}`;
+    for (const el of tickerNodes()) {
+      try {
+        if (el.id === 'gev-screenshot-player-ticker') continue;
+        if (el.id === 'live-news-ticker-content') continue;
+        if (el.id === 'screenshot-player-status-ticker' || el.id === 'screenshot-player-ticker') continue;
+        if (el.id === 'weather-desk-ticker' || el.id === 'weather-desk-status-ticker') continue;
+        if (el.id === 'admin-hermes-live-broadcast-status') {
+          /* status chip stays LIVE; message node carries detail */
+          continue;
+        }
+        el.textContent = line;
+        el.hidden = false;
+        el.setAttribute?.('data-hermes-live-error', '1');
+      } catch { /* ignore */ }
+    }
+  }
+
   function paintTranscript(text) {
     const t = String(text || '').trim();
     if (!t) return;
+    // Never feed billing / API / raw exception noise into on-air ticker.
+    if (isTickerUnsafeText(t)) {
+      paintAdminError(t);
+      return;
+    }
     lastTranscript = t;
     const line = `HERMES LIVE · ${t}`;
-    documentRef?.querySelectorAll?.('.gev-screenshot-player-ticker-text')?.forEach?.((el) => {
-      try { el.textContent = line; } catch { /* ignore */ }
-    });
+    // Prefer soft marquee API — append/replace text without resetting transform mid-scroll.
+    let softHandled = false;
+    try {
+      if (typeof windowRef?.__gevScreenshotPlayer?.setTickerText === 'function') {
+        windowRef.__gevScreenshotPlayer.setTickerText(line, { hermes: true });
+        softHandled = true;
+      }
+    } catch { /* ignore */ }
+    if (!softHandled) {
+      try {
+        windowRef?.dispatchEvent?.(new CustomEvent('gev:screenshot-ticker-text', {
+          detail: { text: line, hermes: true },
+        }));
+      } catch { /* ignore */ }
+    }
+    if (!softHandled) {
+      documentRef?.querySelectorAll?.('.gev-screenshot-player-ticker-text')?.forEach?.((el) => {
+        try { el.textContent = line; } catch { /* ignore */ }
+      });
+    }
     for (const el of tickerNodes()) {
       try {
         if (el.id === 'gev-screenshot-player-ticker') {
-          el.querySelectorAll?.('.gev-screenshot-player-ticker-text')?.forEach?.((span) => { span.textContent = line; });
+          el.setAttribute?.('data-hermes-live-transcript', '1');
+          if (!softHandled) {
+            el.querySelectorAll?.('.gev-screenshot-player-ticker-text')?.forEach?.((span) => { span.textContent = line; });
+          }
         } else if (el.id === 'admin-hermes-live-broadcast-status') {
           /* keep LIVE status line; transcript goes to message */
         } else {
@@ -89,7 +154,14 @@ export function createHermesLiveHomePlayer({
   }
 
   function ensureAudio() {
-    if (audioCtx) return audioCtx;
+    if (audioCtx) {
+      try {
+        if (masterGain && typeof masterGain.gain?.value === 'number' && masterGain.gain.value < 1) {
+          masterGain.gain.value = 1; // unmute default
+        }
+      } catch { /* ignore */ }
+      return audioCtx;
+    }
     const AC = windowRef?.AudioContext || windowRef?.webkitAudioContext;
     if (!AC) return null;
     try {
@@ -98,7 +170,20 @@ export function createHermesLiveHomePlayer({
       try { audioCtx = new AC(); } catch { audioCtx = null; }
     }
     nextTime = 0;
+    if (audioCtx) {
+      try {
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 1; // product default: unmuted / full volume
+        masterGain.connect(audioCtx.destination);
+      } catch {
+        masterGain = null;
+      }
+    }
     return audioCtx;
+  }
+
+  function audioOut() {
+    return masterGain || audioCtx?.destination || null;
   }
 
   function showUnlockUi(needed) {
@@ -114,8 +199,8 @@ export function createHermesLiveHomePlayer({
     btn.type = 'button';
     btn.id = 'gev-hermes-live-unmute';
     btn.className = 'gev-hermes-live-unmute';
-    btn.textContent = 'Tap for Hermes Live audio';
-    btn.setAttribute('aria-label', 'Enable Hermes Live audio');
+    btn.textContent = 'Tap anywhere for sound';
+    btn.setAttribute('aria-label', 'Enable Hermes Live audio — tap anywhere');
     btn.style.cssText = [
       'position:fixed', 'left:50%', 'bottom:88px', 'transform:translateX(-50%)',
       'z-index:2147483000', 'padding:10px 16px', 'border-radius:999px',
@@ -159,7 +244,8 @@ export function createHermesLiveHomePlayer({
     }
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    src.connect(ctx.destination);
+    const out = audioOut() || ctx.destination;
+    src.connect(out);
     const now = ctx.currentTime;
     if (nextTime < now + 0.04) nextTime = now + 0.04;
     src.start(nextTime);
@@ -201,19 +287,22 @@ export function createHermesLiveHomePlayer({
     try {
       const ctx = ensureAudio();
       if (!ctx) return false;
+      try {
+        if (masterGain) masterGain.gain.value = 1; // unmuted default
+      } catch { /* ignore */ }
       if (ctx.state === 'suspended') {
         try { await ctx.resume(); } catch { /* ignore */ }
       }
-      // Nudge autoplay policy with a tiny silent buffer on a real gesture.
-      if (fromGesture || ctx.state === 'running') {
-        try {
-          const silent = ctx.createBuffer(1, 1, ctx.sampleRate || 24000);
-          const src = ctx.createBufferSource();
-          src.buffer = silent;
-          src.connect(ctx.destination);
-          src.start(0);
-        } catch { /* ignore */ }
-      }
+      // Always nudge autoplay with a tiny silent buffer (more aggressive on load;
+      // gesture path is what browsers actually unlock).
+      try {
+        const silent = ctx.createBuffer(1, 1, ctx.sampleRate || 24000);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        const out = audioOut() || ctx.destination;
+        src.connect(out);
+        src.start(0);
+      } catch { /* ignore */ }
       if (ctx.state === 'running') {
         audioUnlocked = true;
         nextTime = ctx.currentTime + 0.05;
@@ -221,11 +310,12 @@ export function createHermesLiveHomePlayer({
         markAudioUnlocked();
         try {
           windowRef?.dispatchEvent?.(new CustomEvent('gev:hermes-live-audio-unlocked', {
-            detail: { pcmBytes },
+            detail: { pcmBytes, fromGesture: !!fromGesture },
           }));
         } catch { /* ignore */ }
         return true;
       }
+      // Gesture still required by browser — keep chip early/visible.
       showUnlockUi(true);
       return false;
     } catch {
@@ -374,8 +464,11 @@ export function createHermesLiveHomePlayer({
         headers: { Accept: 'application/json', 'X-GEV-Admin': '1' },
       });
       const j = await r.json().catch(() => ({}));
-      if (j?.transcript) paintTranscript(j.transcript);
-      if (j?.lastError) paintTranscript(`ERROR · ${j.lastError}`);
+      if (j?.transcript) {
+        if (isTickerUnsafeText(j.transcript)) paintAdminError(j.transcript);
+        else paintTranscript(j.transcript);
+      }
+      if (j?.lastError) paintAdminError(j.lastError);
     } catch { /* ignore */ }
   }
 
@@ -404,8 +497,11 @@ export function createHermesLiveHomePlayer({
       es.addEventListener('transcript', (ev) => {
         try {
           const j = JSON.parse(ev.data);
-          if (j.text) paintTranscript(j.text);
-          if (j.error) paintTranscript('ERROR · ' + j.error);
+          if (j.text) {
+            if (isTickerUnsafeText(j.text)) paintAdminError(j.text);
+            else paintTranscript(j.text);
+          }
+          if (j.error) paintAdminError(j.error);
         } catch {
           if (ev.data) paintTranscript(ev.data);
         }
@@ -413,7 +509,7 @@ export function createHermesLiveHomePlayer({
       es.addEventListener('status', (ev) => {
         try {
           const j = JSON.parse(ev.data);
-          if (j.lastError) paintTranscript('ERROR · ' + j.lastError);
+          if (j.lastError) paintAdminError(j.lastError);
         } catch { /* ignore */ }
       });
       es.onerror = () => {
@@ -466,8 +562,10 @@ export function createHermesLiveHomePlayer({
   }
 
   function unlockAudioOnce() {
-    // Eager create is fine, but do not mark unlocked until running after a gesture.
+    // Unmute default: create AudioContext + try resume/silent unlock immediately.
+    // Browsers may still require a gesture — any first click/key/touch unlocks.
     try { ensureAudio(); } catch { /* ignore */ }
+    showUnlockUi(true); // early chip; removed once running
     void unlockAudioNow(false);
     if (unlockWired) return;
     unlockWired = true;
@@ -527,6 +625,7 @@ export function createHermesLiveHomePlayer({
     ws = null;
     try { audioCtx?.close?.(); } catch { /* ignore */ }
     audioCtx = null;
+    masterGain = null;
     nextTime = 0;
     return { ok: true, stopped: true, pcmBytes };
   }
