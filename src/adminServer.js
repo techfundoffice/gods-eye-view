@@ -43,6 +43,7 @@ import { publicComposioError } from './composioAdminServer.js';
 import { createOpenRouterAdminSecret, resolveOpenRouterApiKey } from './openrouterAdminSecret.js';
 import { createHermesLiveBroadcastSecret } from './hermesLiveBroadcastSecret.js';
 import { createCcaiWeatherDesk } from './ccaiWeatherDesk.js';
+import { getOverlayStatus } from './ccaiOverlayLibrary.js';
 import {
   readScreenshotPlayerArchive,
   deleteScreenshotPlayerArchiveItem,
@@ -1455,6 +1456,15 @@ export function createAdminMiddleware({
         return;
       }
 
+      if (first === 'ccai-weather-overlays') {
+        if (segments.length === 1 && (req.method === 'GET' || req.method === 'HEAD')) {
+          sendJson(res, 200, getOverlayStatus(process.cwd()));
+          return;
+        }
+        sendJson(res, 405, { error: { kind: 'method', message: 'Use GET' } });
+        return;
+      }
+
       if (first === 'ccai-weather-desk') {
         if (segments.length === 1 && (req.method === 'GET' || req.method === 'HEAD')) {
           sendJson(res, 200, ccaiWeatherDesk.getStatus());
@@ -1493,6 +1503,15 @@ export function createAdminMiddleware({
             }
             if (Object.prototype.hasOwnProperty.call(body || {}, 'watcherModelId')) {
               patch.watcherModelId = body.watcherModelId;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'pixelRebrandV1Enabled')) {
+              patch.pixelRebrandV1Enabled = body.pixelRebrandV1Enabled;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'uniqueSlideV1Enabled')) {
+              patch.uniqueSlideV1Enabled = body.uniqueSlideV1Enabled;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'lowerThirdBannerEnabled')) {
+              patch.lowerThirdBannerEnabled = body.lowerThirdBannerEnabled;
             }
             sendJson(res, 200, ccaiWeatherDesk.configure(patch));
           } catch (error) {

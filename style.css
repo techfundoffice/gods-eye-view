@@ -24500,3 +24500,18 @@ html body #gev-screenshot-player .gev-screenshot-player-ticker {
   }
 }
 /* === /GEV_WEATHER_CHANNEL_PLAYER_FORCE_VISIBLE_V3 === */
+
+/* === GEV_LOWER_THIRD_BANNER_TOGGLE_V1 ===
+   ADMIN Weather Desk Lower Third Banner — hide without deleting DOM. */
+#broadcast-lower-third.is-lower-third-off,
+#broadcast-lower-third[hidden] {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+}
+/* === /GEV_LOWER_THIRD_BANNER_TOGGLE_V1 === */

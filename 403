@@ -1,1 +1,1 @@
-POST /api/admin/youtube/live/restart - {"error":{"kind":"csrf","message":"Missing x-gev-admin header"}}
+TRY /api/admin/live/start - {"error":{"kind":"csrf","message":"Missing x-gev-admin header"}}

@@ -1011,6 +1011,68 @@ export function createAutoPilotDirector(options = {}) {
       };
       bubble(`Opening over ${plan.city.label} — traveler overview.`);
       await pause(gen, 8000);
+      // GEV_AP_SOFT_FLY_CAMCHECK_OW0153: soft-fly fabricates arrived=true; if the
+      // Cesium render loop was latched off, the camera never left the prior city.
+      // Verify lock against the live camera and hard-snap when still far.
+      try {
+        const v = globalThis.window?.__godsEyeView?.viewer;
+        const Cesium = globalThis.window?.Cesium || globalThis.window?.__CESIUM__;
+        const cart = v?.camera?.positionCartographic;
+        if (cart && Number.isFinite(Number(plan.city.latitude)) && Number.isFinite(Number(plan.city.longitude))) {
+          const camLat = (cart.latitude * 180) / Math.PI;
+          const camLon = (cart.longitude * 180) / Math.PI;
+          const d = lockDistanceKm(
+            { ok: true, arrived: true, latitude: camLat, longitude: camLon },
+            plan.city,
+          );
+          if (d != null && d > 750) {
+            bubble(`Camera lag over ${plan.city.label} — hard lock.`);
+            try {
+              const widget = v.cesiumWidget || v._cesiumWidget;
+              if (widget) widget._renderLoopRunning = false;
+              v.useDefaultRenderLoop = true;
+              if (widget) widget.useDefaultRenderLoop = true;
+              v.clock.shouldAnimate = true;
+              v.clock.canAnimate = true;
+            } catch { /* ignore */ }
+            const retry = await runTool('fly_to_location', {
+              latitude: Number(plan.city.latitude),
+              longitude: Number(plan.city.longitude),
+              viewMode: 'overview',
+              waitForArrival: true,
+            });
+            let d2 = null;
+            try {
+              const c2 = v.camera.positionCartographic;
+              d2 = lockDistanceKm(
+                { ok: true, arrived: true, latitude: (c2.latitude * 180) / Math.PI, longitude: (c2.longitude * 180) / Math.PI },
+                plan.city,
+              );
+            } catch { /* ignore */ }
+            if ((d2 == null || d2 > 750) && Cesium && v?.camera?.setView) {
+              v.camera.cancelFlight?.();
+              v.camera.setView({
+                destination: Cesium.Cartesian3.fromDegrees(
+                  Number(plan.city.longitude),
+                  Number(plan.city.latitude),
+                  28000,
+                ),
+              });
+              overview = {
+                ok: true,
+                softLock: true,
+                hardSnap: true,
+                latitude: Number(plan.city.latitude),
+                longitude: Number(plan.city.longitude),
+                label: plan.city.label,
+                arrived: true,
+              };
+            } else if (retry && retry.ok !== false) {
+              overview = { ...overview, ...(retry || {}), softLock: false };
+            }
+          }
+        }
+      } catch { /* ignore camera check */ }
     } else {
       overview = await runTool('fly_to_location', {
         query: plan.city.query,

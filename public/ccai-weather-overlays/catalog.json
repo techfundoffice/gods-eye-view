@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "updatedAt": "2026-09-10T15:40:31Z",
+  "brand": "Cloud Computer AI.com",
+  "overlays": [
+    {
+      "id": "bug-bot-left-stack",
+      "role": "bug-bot-left-stack",
+      "path": "/ccai-weather-overlays/bug-bot-left-stack.png",
+      "diskPath": "public/ccai-weather-overlays/bug-bot-left-stack.png",
+      "width": 128,
+      "height": 118,
+      "updatedAt": "2026-09-10T15:40:31Z"
+    },
+    {
+      "id": "bug-bot-left-stack@2x",
+      "role": "bug-bot-left-stack@2x",
+      "path": "/ccai-weather-overlays/bug-bot-left-stack@2x.png",
+      "diskPath": "public/ccai-weather-overlays/bug-bot-left-stack@2x.png",
+      "width": 256,
+      "height": 236,
+      "updatedAt": "2026-09-10T15:40:31Z",
+      "preferred": true
+    },
+    {
+      "id": "bug-top-right",
+      "role": "bug-top-right",
+      "path": "/ccai-weather-overlays/bug-top-right.png",
+      "diskPath": "public/ccai-weather-overlays/bug-top-right.png",
+      "width": 203,
+      "height": 38,
+      "updatedAt": "2026-09-10T15:40:31Z"
+    },
+    {
+      "id": "bug-top-right@2x",
+      "role": "bug-top-right@2x",
+      "path": "/ccai-weather-overlays/bug-top-right@2x.png",
+      "diskPath": "public/ccai-weather-overlays/bug-top-right@2x.png",
+      "width": 406,
+      "height": 76,
+      "updatedAt": "2026-09-10T15:40:31Z",
+      "preferred": true
+    },
+    {
+      "id": "bug-top-left",
+      "role": "bug-top-left",
+      "path": "/ccai-weather-overlays/bug-top-left.png",
+      "diskPath": "public/ccai-weather-overlays/bug-top-left.png",
+      "width": 203,
+      "height": 38,
+      "updatedAt": "2026-09-10T15:40:31Z"
+    },
+    {
+      "id": "bug-square",
+      "role": "bug-square",
+      "path": "/ccai-weather-overlays/bug-square.png",
+      "diskPath": "public/ccai-weather-overlays/bug-square.png",
+      "width": 128,
+      "height": 128,
+      "updatedAt": "2026-09-10T15:40:31Z"
+    },
+    {
+      "id": "ticker-logo",
+      "role": "ticker-logo",
+      "path": "/ccai-weather-overlays/ticker-logo.png",
+      "diskPath": "public/ccai-weather-overlays/ticker-logo.png",
+      "width": 120,
+      "height": 32,
+      "updatedAt": "2026-09-10T15:40:31Z"
+    },
+    {
+      "id": "shield-master",
+      "role": "shield-master",
+      "path": "/ccai-weather-overlays/shield-master.png",
+      "diskPath": "public/ccai-weather-overlays/shield-master.png",
+      "width": 1280,
+      "height": 720,
+      "updatedAt": "2026-09-10T15:40:31Z",
+      "preferred": true
+    },
+    {
+      "id": "bumper-wbrb-full",
+      "role": "bumper-wbrb-full",
+      "path": "/ccai-weather-overlays/bumper-wbrb-full.png",
+      "diskPath": "public/ccai-weather-overlays/bumper-wbrb-full.png",
+      "width": 1280,
+      "height": 720,
+      "updatedAt": "2026-09-10T15:40:31Z"
+    },
+    {
+      "id": "bumper-center",
+      "role": "bumper-center",
+      "path": "/ccai-weather-overlays/bumper-center.png",
+      "diskPath": "public/ccai-weather-overlays/bumper-center.png",
+      "width": 960,
+      "height": 540,
+      "updatedAt": "2026-09-10T15:40:31Z"
+    },
+    {
+      "id": "bumper-lower-third",
+      "role": "bumper-lower-third",
+      "path": "/ccai-weather-overlays/bumper-lower-third.png",
+      "diskPath": "public/ccai-weather-overlays/bumper-lower-third.png",
+      "width": 1280,
+      "height": 160,
+      "updatedAt": "2026-09-10T15:40:31Z"
+    },
+    {
+      "id": "brand-card-atmos",
+      "role": "brand-card-atmos",
+      "path": "/ccai-weather-overlays/brand-card-atmos.png",
+      "diskPath": "public/ccai-weather-overlays/brand-card-atmos.png",
+      "width": 960,
+      "height": 540,
+      "updatedAt": "2026-09-10T15:40:31Z"
+    }
+  ],
+  "notes": "Prefer hi-res: bug-bot-left-stack@2x (256x236), bug-top-right@2x (406x76), shield-master. BANNED: low-res navy plain-text Cloud Computer/AI.com tile (~81x67).",
+  "banned": [
+    {
+      "id": "plain-text-navy-tile",
+      "reason": "USER BAN",
+      "approxSize": "81x67"
+    }
+  ]
+}

@@ -406,9 +406,20 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   };
 
   const publishWeatherDeskHeight = () => {
+    const bannerOff = Boolean(
+      weatherDesk?.hidden
+      || weatherDesk?.classList?.contains('is-lower-third-off')
+      || win.__gevLowerThirdBannerEnabled === false
+    );
+    if (bannerOff || !weatherDesk) {
+      doc.documentElement.style.setProperty('--broadcast-lower-third-height', '0px');
+      return;
+    }
     const height = Math.ceil(weatherDesk?.getBoundingClientRect?.().height || 0);
     if (height > 0) {
       doc.documentElement.style.setProperty('--broadcast-lower-third-height', `${height}px`);
+    } else {
+      doc.documentElement.style.setProperty('--broadcast-lower-third-height', '0px');
     }
   };
 
@@ -676,7 +687,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
       weatherDeskObserver?.disconnect();
       weatherDeskMutations?.disconnect();
       tickerCtrl?.stop?.();
-      doc.documentElement.style.removeProperty('--broadcast-lower-third-height');
+      doc.documentElement.style.setProperty('--broadcast-lower-third-height', '0px');
       for (const layer of layers) layer.onload = null;
       mount.replaceChildren();
       if (mountedController === controller) mountedController = null;

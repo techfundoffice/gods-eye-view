@@ -56,7 +56,8 @@
     "mgrs": "^2.1.0",
     "openid-client": "^6.8.7",
     "pbf": "^5.1.2",
-    "satellite.js": "^6.0.2"
+    "satellite.js": "^6.0.2",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "puppeteer": "^24.37.5",

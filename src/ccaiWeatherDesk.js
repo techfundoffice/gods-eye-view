@@ -23,11 +23,18 @@ import {
   deskContentFingerprint,
 } from './ccaiWatcherVideo.js';
 import { archivePlaylistItem } from './screenshotPlayerServer.js';
+import {
+  pixelRebrandToFile,
+  isPixelRebrandV1Enabled,
+  isUniqueSlideV1Enabled,
+  BRAND_MARK as PIXEL_BRAND_MARK,
+  resolveOverlayPng,
+} from './ccaiPixelRebrand.js';
 
 export const CCAI_WEATHER_DESK_STATE_FILE = '.gev-cache/ccai-weather-desk.json';
 export const DEFAULT_YOUTUBE_VIDEO_ID = 'wt6SIE7BXS8';
 export const DEFAULT_POLL_MS = 45_000;
-export const LIVE_PLAYLIST_WINDOW = 2; // current package (frame+card); archive keeps full history
+export const LIVE_PLAYLIST_WINDOW = 3; // LIVE REBRAND + UNIQUE (+ spare); archive keeps full history
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -209,6 +216,19 @@ export function normalizeWeatherDeskState(raw) {
     captionTrackKind: text(v.captionTrackKind, 40),
     // Hermes Youtube Caption Reader / speak-on-tick (default OFF on reload)
     speakOnTick: v.speakOnTick === true || v.speakOnTick === 1 || v.speakOnTick === '1' || v.speakOnTick === 'true',
+    // Phase 1 pixel-identical rebrand (default ON; explicit false opts out)
+    pixelRebrandV1Enabled: !(v.pixelRebrandV1Enabled === false || v.pixelRebrandV1Enabled === 0 || v.pixelRebrandV1Enabled === '0' || v.pixelRebrandV1Enabled === 'false'),
+    // Phase 2 UNIQUE AI slide (default OFF — enable in ADMIN when ready)
+    uniqueSlideV1Enabled: v.uniqueSlideV1Enabled === true || v.uniqueSlideV1Enabled === 1 || v.uniqueSlideV1Enabled === '1' || v.uniqueSlideV1Enabled === 'true',
+    // Weather Desk lower-third banner on homepage (default OFF — hide without deleting DOM)
+    lowerThirdBannerEnabled: v.lowerThirdBannerEnabled === true || v.lowerThirdBannerEnabled === 1 || v.lowerThirdBannerEnabled === '1' || v.lowerThirdBannerEnabled === 'true',
+    lastUniqueSlideItem: v.lastUniqueSlideItem && typeof v.lastUniqueSlideItem === 'object' ? {
+      id: text(v.lastUniqueSlideItem.id, 80),
+      title: text(v.lastUniqueSlideItem.title, 160),
+      url: text(v.lastUniqueSlideItem.url, 240),
+      uploadedAt: text(v.lastUniqueSlideItem.uploadedAt, 40),
+    } : null,
+    lastUniqueSlideError: text(v.lastUniqueSlideError, 500),
     lastHermesAt: text(v.lastHermesAt, 40),
     lastHermesError: text(v.lastHermesError, 500),
     hermesQueued: Boolean(v.hermesQueued),
@@ -406,7 +426,12 @@ export function createCcaiWeatherDesk({
       archiveCount: readArchiveCount(),
       captionTrackKind: s.captionTrackKind || '',
       captionFingerprint: captionFingerprint(s.lastCaption),
-      // Phase 1 Watcher
+      // Phase 1 Watcher / Phase 2 UNIQUE
+      pixelRebrandV1Enabled: isPixelRebrandV1Enabled(s),
+      uniqueSlideV1Enabled: isUniqueSlideV1Enabled(s),
+      lowerThirdBannerEnabled: Boolean(s.lowerThirdBannerEnabled),
+      lastUniqueSlideItem: s.lastUniqueSlideItem || null,
+      lastUniqueSlideError: s.lastUniqueSlideError || '',
       watcherV1Enabled: Boolean(s.watcherV1Enabled),
       ingestMode: s.ingestMode || 'captions',
       chunkDurationSec: s.chunkDurationSec,
@@ -428,6 +453,9 @@ export function createCcaiWeatherDesk({
       youtubeVideoId,
       enabled,
       speakOnTick,
+      pixelRebrandV1Enabled,
+      uniqueSlideV1Enabled,
+      lowerThirdBannerEnabled,
       watcherV1Enabled,
       ingestMode,
       chunkDurationSec,
@@ -452,6 +480,9 @@ export function createCcaiWeatherDesk({
     }
     if (enabled !== undefined) next.enabled = Boolean(enabled);
     if (speakOnTick !== undefined) next.speakOnTick = Boolean(speakOnTick);
+    if (pixelRebrandV1Enabled !== undefined) next.pixelRebrandV1Enabled = Boolean(pixelRebrandV1Enabled);
+    if (uniqueSlideV1Enabled !== undefined) next.uniqueSlideV1Enabled = Boolean(uniqueSlideV1Enabled);
+    if (lowerThirdBannerEnabled !== undefined) next.lowerThirdBannerEnabled = Boolean(lowerThirdBannerEnabled);
     if (watcherV1Enabled !== undefined) next.watcherV1Enabled = Boolean(watcherV1Enabled);
     if (ingestMode !== undefined) next.ingestMode = ingestMode;
     if (chunkDurationSec !== undefined) next.chunkDurationSec = chunkDurationSec;
@@ -1008,6 +1039,67 @@ export function createCcaiWeatherDesk({
     };
   }
 
+
+  /**
+   * Fallback still when yt-dlp frame grab is bot-walled: extract one JPEG from the
+   * newest valid Watcher chunk in .gev-cache/ccai-watcher-tmp. Keeps Phase 1
+   * pixel-rebrand on air when URI ingest still produces desk JSON.
+   */
+  async function captureStillFromLatestWatcherChunk() {
+    const dir = path.join(cwd, '.gev-cache', 'ccai-watcher-tmp');
+    if (!fsImpl.existsSync(dir)) {
+      throw new Error('no watcher chunk dir');
+    }
+    const files = fsImpl.readdirSync(dir)
+      .filter((f) => /\.mp4$/i.test(f))
+      .map((f) => {
+        const p = path.join(dir, f);
+        let mtimeMs = 0;
+        let size = 0;
+        try {
+          const st = fsImpl.statSync(p);
+          mtimeMs = st.mtimeMs;
+          size = st.size;
+        } catch { /* ignore */ }
+        return { f, p, mtimeMs, size };
+      })
+      .filter((x) => x.size > 50_000)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    if (!files.length) throw new Error('no watcher chunks');
+
+    fsImpl.mkdirSync(resolvedShotDir, { recursive: true });
+    const id = uuid();
+    if (!UUID_RE.test(id)) throw new Error('Could not allocate fallback frame id');
+    const outPath = path.join(resolvedShotDir, `${id}.jpg`);
+
+    for (const file of files.slice(0, 6)) {
+      const probe = await runCommand('ffprobe', [
+        '-v', 'error', '-select_streams', 'v:0',
+        '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file.p,
+      ], { timeoutMs: 12_000, cwd });
+      if (probe.code !== 0) continue;
+      const grab = await runCommand('ffmpeg', [
+        '-y', '-loglevel', 'error', '-ss', '1',
+        '-i', file.p,
+        '-frames:v', '1', '-q:v', '3',
+        outPath,
+      ], { timeoutMs: 30_000, cwd });
+      if (grab.code === 0 && fsImpl.existsSync(outPath) && fsImpl.statSync(outPath).size > 1000) {
+        const iso = now().toISOString();
+        return {
+          id,
+          path: outPath,
+          url: `/screenshot-player/${id}.jpg`,
+          uploadedAt: iso,
+          videoId: 'watcher-chunk',
+          fromChunk: file.f,
+        };
+      }
+      try { fsImpl.unlinkSync(outPath); } catch { /* ignore */ }
+    }
+    throw new Error('watcher chunk still extract failed');
+  }
+
   async function captureYoutubeFrame(videoId) {
     fsImpl.mkdirSync(resolvedShotDir, { recursive: true });
     const id = uuid();
@@ -1224,6 +1316,251 @@ export function createCcaiWeatherDesk({
     return { item, path: outPath };
   }
 
+
+  /**
+   * Phase 1: pixel-identical rebrand of the live Watcher frame → primary on-air slide.
+   * Covers FOX chrome regions; keeps weather-map pixels; title LIVE REBRAND.
+   */
+  async function appendPixelRebrandedFrame(framePath, desk = null) {
+    void PIXEL_BRAND_MARK;
+    if (!framePath || !fsImpl.existsSync(framePath)) {
+      throw new Error('appendPixelRebrandedFrame: missing frame');
+    }
+    const id = uuid();
+    if (!UUID_RE.test(id)) throw new Error('Could not allocate pixel-rebrand id');
+    const outPath = path.join(resolvedShotDir, `${id}.jpg`);
+    fsImpl.mkdirSync(resolvedShotDir, { recursive: true });
+
+    const headline = scrubNetworkNames(desk?.headline || 'Live conditions') || 'Live conditions';
+    const place = scrubNetworkNames(desk?.place || '') || '';
+    const severity = String(desk?.severity || 'INFO').toUpperCase();
+    const stampIso = formatSlideStamp(now());
+    const stampFp = captionFingerprint(desk?.ticker || desk?.headline || desk?.hermesScript || '');
+    const stampLine = `${stampIso} · ${stampFp}`.slice(0, 140);
+
+    await pixelRebrandToFile(framePath, outPath, {
+      severity,
+      headline,
+      place,
+      stampLine,
+      cwd,
+      tmpDir: path.join(cwd, '.gev-cache', 'ccai-pixel-rebrand-tmp'),
+    });
+    if (!fsImpl.existsSync(outPath) || fsImpl.statSync(outPath).size < 1000) {
+      throw new Error('appendPixelRebrandedFrame: output missing');
+    }
+
+    const label = text(headline || place || 'LIVE', 80);
+    const isoBrand = now().toISOString();
+    const item = {
+      id,
+      title: text(`Cloud Computer AI Weather · LIVE REBRAND · ${label}`, 160),
+      url: `/screenshot-player/${id}.jpg`,
+      uploadedAt: isoBrand,
+      captionFingerprint: stampFp || '',
+      source: 'weather-desk-pixel-rebrand',
+    };
+    appendPlaylistItem(item);
+    return { item, path: outPath };
+  }
+
+
+  /**
+   * Phase 2: UNIQUE Cloud Computer AI weather slide from LIVE REBRAND frame + desk JSON.
+   * Prefer Gemini image generation when the existing key/model accepts IMAGE responses;
+   * otherwise sharp-compose a unique branded card from the rebranded frame + overlay pack.
+   * Failure must not remove Phase 1 LIVE REBRAND from air.
+   */
+  async function appendUniqueAiSlide(rebrandedPath, desk = null, { deskFresh = true } = {}) {
+    if (!isUniqueSlideV1Enabled(readState())) {
+      return { skipped: true, reason: 'uniqueSlideV1Enabled=false' };
+    }
+    if (!deskFresh) {
+      return { skipped: true, reason: 'desk-unchanged' };
+    }
+    if (!rebrandedPath || !fsImpl.existsSync(rebrandedPath)) {
+      throw new Error('appendUniqueAiSlide: missing rebranded frame');
+    }
+    const headline = scrubNetworkNames(desk?.headline || 'Live conditions') || 'Live conditions';
+    const place = scrubNetworkNames(desk?.place || '') || '';
+    const severity = String(desk?.severity || 'INFO').toUpperCase();
+    const bullets = Array.isArray(desk?.bullets) ? desk.bullets.slice(0, 5) : [];
+    const id = uuid();
+    if (!UUID_RE.test(id)) throw new Error('Could not allocate unique-slide id');
+    const outPath = path.join(resolvedShotDir, `${id}.jpg`);
+    fsImpl.mkdirSync(resolvedShotDir, { recursive: true });
+
+    let method = 'sharp-unique-compose';
+    let geminiErr = '';
+
+    // Try Gemini image generation via existing generateContent + key (same pattern as desk JSON).
+    try {
+      const key = hermesSecret.resolvedKey?.() || '';
+      if (key) {
+        const sharp = await loadSharp();
+        const frameB64 = fsImpl.readFileSync(rebrandedPath).toString('base64');
+        const prompt = [
+          'Create a unique broadcast weather slide for Cloud Computer AI.com Weather.',
+          'Brand MUST read Cloud Computer AI.com (never CCAI).',
+          'Use the attached LIVE REBRAND frame as visual reference for the weather map / scene.',
+          `Headline: ${headline}`,
+          `Place: ${place || 'United States'}`,
+          `Severity: ${severity}`,
+          `Bullets: ${bullets.join(' | ') || 'Monitoring conditions'}`,
+          'Look: modern navy weather desk, clean typography, unique composition (not a FOX clone).',
+          'Output a single 16:9 weather graphic.',
+        ].join('\n');
+        // Models that accept IMAGE responses with the same Gemini key already used on-desk.
+        const models = [
+          'gemini-2.0-flash-preview-image-generation',
+          'gemini-2.5-flash-image-preview',
+          'gemini-2.0-flash-exp',
+        ];
+        let imageBuf = null;
+        for (const model of models) {
+          try {
+            const res = await fetchImpl(
+              `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+              {
+                method: 'POST',
+                headers: {
+                  'content-type': 'application/json',
+                  'x-goog-api-key': key,
+                },
+                body: JSON.stringify({
+                  contents: [{
+                    role: 'user',
+                    parts: [
+                      { text: prompt },
+                      { inlineData: { mimeType: 'image/jpeg', data: frameB64.slice(0, 6_000_000) } },
+                    ],
+                  }],
+                  generationConfig: {
+                    responseModalities: ['TEXT', 'IMAGE'],
+                    temperature: 0.8,
+                  },
+                }),
+              },
+            );
+            if (!res.ok) {
+              const body = await res.text().catch(() => '');
+              geminiErr = `Gemini ${model} HTTP ${res.status}: ${body.slice(0, 120)}`;
+              continue;
+            }
+            const json = await res.json();
+            const parts = json?.candidates?.[0]?.content?.parts || [];
+            for (const p of parts) {
+              const inline = p.inlineData || p.inline_data;
+              if (inline?.data) {
+                imageBuf = Buffer.from(inline.data, 'base64');
+                method = `gemini-image:${model}`;
+                break;
+              }
+            }
+            if (imageBuf) break;
+            geminiErr = `Gemini ${model}: no inline image in response`;
+          } catch (me) {
+            geminiErr = `Gemini ${model}: ${me?.message || me}`;
+          }
+        }
+        if (imageBuf && sharp) {
+          await sharp(imageBuf, { failOn: 'none' })
+            .resize(1920, 1080, { fit: 'cover' })
+            .jpeg({ quality: 92, mozjpeg: true })
+            .toFile(outPath);
+        }
+      } else {
+        geminiErr = 'no-gemini-key';
+      }
+    } catch (ge) {
+      geminiErr = String(ge?.message || ge);
+    }
+
+    // Fallback: sharp unique compose from rebranded frame + overlay pack + desk copy
+    if (!fsImpl.existsSync(outPath) || fsImpl.statSync(outPath).size < 1000) {
+      const sharp = await loadSharp();
+      if (!sharp) throw new Error('appendUniqueAiSlide: sharp required');
+      const W = 1920;
+      const H = 1080;
+      const escapeXml = (s) => String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+      const sevColor = severity === 'BREAKING' || severity === 'WARNING'
+        ? '#ff5252'
+        : severity === 'WATCH' || severity === 'ADVISORY'
+          ? '#ffb74d'
+          : '#4fc3f7';
+      const bulletSvg = bullets.map((b, i) => {
+        const y = 360 + i * 56;
+        return `<circle cx="96" cy="${y - 8}" r="7" fill="${sevColor}"/>
+        <text x="120" y="${y}" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" fill="#e8eef7">${escapeXml(String(b).slice(0, 90))}</text>`;
+      }).join('\n');
+      const overlay = `<?xml version="1.0" encoding="UTF-8"?>
+<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="veil" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="rgba(8,14,28,0.88)"/>
+      <stop offset="55%" stop-color="rgba(8,14,28,0.55)"/>
+      <stop offset="100%" stop-color="rgba(8,14,28,0.18)"/>
+    </linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#veil)"/>
+  <rect x="48" y="48" width="860" height="984" rx="18" fill="rgba(10,22,40,0.82)" stroke="#2a4a6a" stroke-width="2"/>
+  <text x="80" y="110" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" fill="${sevColor}" letter-spacing="3">UNIQUE · ${escapeXml(severity)}</text>
+  <text x="80" y="180" font-family="DejaVu Sans, Arial, sans-serif" font-size="44" font-weight="700" fill="#f4f7fb">${escapeXml(headline.slice(0, 48))}</text>
+  <text x="80" y="230" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" fill="#9ab0c8">${escapeXml(place)}</text>
+  <rect x="80" y="260" width="320" height="4" fill="${sevColor}"/>
+  ${bulletSvg}
+  <text x="80" y="980" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" fill="#c5d4e6">Cloud Computer AI.com Weather</text>
+  <text x="80" y="1015" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" fill="#7f93aa">SYNTHESIZED UNIQUE SLIDE · NOT A REBROADCAST</text>
+</svg>`;
+      const layers = [
+        { input: await sharp(Buffer.from(overlay)).png().toBuffer(), top: 0, left: 0 },
+      ];
+      // Optional brand bugs from overlay pack
+      try {
+        const stack = resolveOverlayPng(cwd, ['bug-bot-left-stack@2x.png', 'bug-bot-left-stack.png']);
+        if (stack) {
+          const bug = await sharp(stack).resize(160, 148, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+          layers.push({ input: bug, left: 1680, top: 880 });
+        }
+        const top = resolveOverlayPng(cwd, ['bug-top-right@2x.png', 'bug-top-right.png']);
+        if (top) {
+          const bug = await sharp(top).resize(280, 52, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+          layers.push({ input: bug, left: 1600, top: 36 });
+        }
+      } catch { /* ignore overlay miss */ }
+      await sharp(rebrandedPath, { failOn: 'none' })
+        .resize(W, H, { fit: 'cover' })
+        .composite(layers)
+        .jpeg({ quality: 92, mozjpeg: true })
+        .toFile(outPath);
+      method = geminiErr ? `sharp-unique-compose (gemini-fallback: ${geminiErr.slice(0, 80)})` : 'sharp-unique-compose';
+    }
+
+    if (!fsImpl.existsSync(outPath) || fsImpl.statSync(outPath).size < 1000) {
+      throw new Error('appendUniqueAiSlide: output missing');
+    }
+
+    const label = text(headline || place || 'LIVE', 80);
+    const isoBrand = now().toISOString();
+    const stampFp = captionFingerprint(desk?.ticker || desk?.headline || desk?.hermesScript || '');
+    const item = {
+      id,
+      title: text(`Cloud Computer AI Weather · UNIQUE · ${label}`, 160),
+      url: `/screenshot-player/${id}.jpg`,
+      uploadedAt: isoBrand,
+      captionFingerprint: stampFp || '',
+      source: 'weather-desk-unique-slide',
+      uniqueMethod: method,
+    };
+    appendPlaylistItem(item);
+    return { item, path: outPath, method };
+  }
+
+
   async function renderDeskSlide(desk, framePath = null) {
 
     const sharp = await loadSharp();
@@ -1412,6 +1749,15 @@ export function createCcaiWeatherDesk({
         framePath = rawFramePath;
       } catch (e) {
         errors.push(`frame: ${e.message || e}`);
+        // Phase 1 continuity: when YouTube still-grab is bot-walled, use Watcher chunk still.
+        try {
+          const fallback = await captureStillFromLatestWatcherChunk();
+          rawFramePath = fallback.path;
+          framePath = rawFramePath;
+          errors.push(`frame-fallback: watcher-chunk ${fallback.fromChunk || 'ok'}`);
+        } catch (fe) {
+          errors.push(`frame-fallback: ${fe.message || fe}`);
+        }
       }
 
       // 2) Desk JSON: optional Phase 1/1a video watcher (+ captions in same Gemini call), else captions → Gemini
@@ -1553,13 +1899,40 @@ export function createCcaiWeatherDesk({
         writeState({ ...readState(), watcherLastModeUsed: watcherModeUsed });
       }
 
-      // 3) One CCAI-branded live-frame composite for air (never raw FOX / YT chrome)
+      // 3) Phase 1 pixel-identical rebrand is PRIMARY on-air when a video frame is available.
+      //    Falls back to legacy brandLiveFrame plate if pixel flag off; never append raw FOX.
       if (rawFramePath) {
+        const deskForBrand = desk || state.lastDesk || null;
+        const usePixel = isPixelRebrandV1Enabled(state);
         try {
-          const branded = await brandLiveFrame(rawFramePath, desk || state.lastDesk || null);
+          const branded = usePixel
+            ? await appendPixelRebrandedFrame(rawFramePath, deskForBrand)
+            : await brandLiveFrame(rawFramePath, deskForBrand);
           frameItem = branded.item;
           framePath = branded.path;
           try { if (rawFramePath !== branded.path) fsImpl.unlinkSync(rawFramePath); } catch { /* ignore */ }
+
+          // Phase 2 UNIQUE slide (optional). Failure keeps Phase 1 LIVE REBRAND on air.
+          if (usePixel && framePath && isUniqueSlideV1Enabled(readState())) {
+            try {
+              const unique = await appendUniqueAiSlide(framePath, deskForBrand, { deskFresh });
+              if (unique?.item) {
+                writeState({
+                  ...readState(),
+                  lastUniqueSlideItem: unique.item,
+                  lastUniqueSlideError: '',
+                });
+              } else if (unique?.skipped) {
+                // change-gate / disabled — silent
+              }
+            } catch (ue) {
+              errors.push(`unique: ${ue.message || ue}`);
+              writeState({
+                ...readState(),
+                lastUniqueSlideError: text(ue?.message || ue, 500),
+              });
+            }
+          }
         } catch (be) {
           // Branding failed — do NOT append raw/unbranded YT frame to playlist.
           errors.push(`brand: ${be.message || be}`);
@@ -1568,24 +1941,14 @@ export function createCcaiWeatherDesk({
         }
       }
 
-      // 4) Optional pure CCAI desk PNG (no competitor underlay)
-      if (desk && (deskFresh || !state.lastDeskItem)) {
+      // 4) INFO SVG desk card = FALLBACK only when no frame/rebrand made it on air.
+      //    Keeps desk JSON + Hermes speak as today; avoids INFO card beating LIVE REBRAND as newest.
+      if (!frameItem && desk && (deskFresh || !state.lastDeskItem)) {
         try {
           const rendered = await renderDeskSlide(desk, null);
           deskItem = rendered.item;
         } catch (re) {
           errors.push(`render: ${re.message || re}`);
-        }
-      } else if (desk && deskFresh === false && state.lastDesk) {
-        // Periodic desk refresh without duplicating every tick when caption unchanged:
-        // still refresh desk PNG occasionally when we have a new branded frame
-        if (frameItem) {
-          try {
-            const rendered = await renderDeskSlide(desk, null);
-            deskItem = rendered.item;
-          } catch (re) {
-            errors.push(`render: ${re.message || re}`);
-          }
         }
       }
 

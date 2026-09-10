@@ -6,7 +6,7 @@ function finite(value) { const n = Number(value); return Number.isFinite(n); }
 
 export function initBroadcastLowerThird({ documentRef = globalThis.document, fetchImpl = globalThis.fetch, getAutoPilot = () => globalThis.__gevAutoPilot, intervalMs = 15_000 } = {}) {
   const root = documentRef?.getElementById?.('broadcast-lower-third');
-  if (!root) return { refresh: async () => {}, stop: () => {}, applyPlace: async () => {} };
+  if (!root) return { refresh: async () => {}, stop: () => {}, applyPlace: async () => {}, isBannerEnabled: () => false, setBannerEnabled: () => {} };
   const cityEl = root.querySelector('[data-broadcast-city]');
   const headlineEl = root.querySelector('[data-broadcast-headline]');
   const tempEl = root.querySelector('[data-broadcast-temp]');
@@ -17,11 +17,44 @@ export function initBroadcastLowerThird({ documentRef = globalThis.document, fet
   const brandImg = root.querySelector('.broadcast-brand-crop img, #broadcast-brand-thumb');
   let stopped = false;
   let timer = null;
+  let flagTimer = null;
   let lastKey = '';
+  /** Banner visibility from server desk state (default OFF). */
+  let bannerEnabled = false;
   /** @type {{ city: string, headline?: string, imageUrl?: string } | null} */
   let screenshotOverride = null;
   const coordsCache = new Map();
   const weatherCache = new Map();
+
+  function applyBannerVisibility(enabled) {
+    bannerEnabled = enabled === true;
+    root.classList.toggle('is-lower-third-off', !bannerEnabled);
+    if (bannerEnabled) {
+      root.removeAttribute('hidden');
+    } else {
+      root.setAttribute('hidden', '');
+      try {
+        documentRef.documentElement?.style?.setProperty('--broadcast-lower-third-height', '0px');
+      } catch { /* ignore */ }
+    }
+    try { globalThis.__gevLowerThirdBannerEnabled = bannerEnabled; } catch { /* ignore */ }
+  }
+
+  // Default OFF immediately (hide without deleting HTML/JS).
+  applyBannerVisibility(false);
+
+  async function syncBannerFlag() {
+    if (stopped || !fetchImpl) return;
+    try {
+      const response = await fetchImpl('/api/admin/ccai-watcher', {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      const data = await response.json().catch(() => ({}));
+      applyBannerVisibility(data?.lowerThirdBannerEnabled === true);
+    } catch { /* keep current */ }
+    if (!stopped) flagTimer = setTimeout(() => void syncBannerFlag(), 8_000);
+  }
 
   function currentStop() {
     if (screenshotOverride?.city) {
@@ -114,9 +147,22 @@ export function initBroadcastLowerThird({ documentRef = globalThis.document, fet
     try { render(stop, await weatherFor(stop)); } catch { /* ignore */ }
   }
 
-  function stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; }
-  const api = { refresh, stop, applyPlace };
+  function stop() {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (flagTimer) clearTimeout(flagTimer);
+    flagTimer = null;
+  }
+  const api = {
+    refresh,
+    stop,
+    applyPlace,
+    isBannerEnabled: () => bannerEnabled,
+    setBannerEnabled: applyBannerVisibility,
+  };
   try { globalThis.__gevBroadcastLowerThird = api; } catch { /* ignore */ }
   void refresh();
+  void syncBannerFlag();
   return api;
 }

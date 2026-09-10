@@ -1,0 +1,338 @@
+/**
+ * Phase 1 Pixel-Identical Rebrand
+ *
+ * Take the exact Watcher / live weather video frame → cover FOX / Fox Weather
+ * chrome regions → paint Cloud Computer AI.com branding → same dimensions,
+ * weather-map pixels preserved underneath (not an SVG desk card redraw).
+ *
+ * Phase 2 (unique AI slide from this image) is intentionally NOT built here.
+ *
+ * @module ccaiPixelRebrand
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+/** Spoken + painted brand — never CCAI / CCIA. */
+export const BRAND_SPOKEN = 'Cloud Computer AI.com';
+export const BRAND_MARK = 'Cloud Computer AI.com';
+export const BRAND_SUB = 'Weather';
+export const BRAND_FOOTER = 'Cloud Computer AI.com · SYNTHESIZED · NOT A REBROADCAST';
+
+async function loadSharp() {
+  try {
+    const mod = await import('sharp');
+    return mod.default || mod;
+  } catch {
+    return null;
+  }
+}
+
+function escapeXml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Fixed-region overlays for typical broadcast chrome (corners, lower-third
+ * logo zones, top bug). Percentages of native frame size — generous so FOX
+ * marks are not readable. Does not redraw the weather map.
+ *
+ * @param {number} W
+ * @param {number} H
+ * @returns {Array<{x:number,y:number,w:number,h:number,role:string}>}
+ */
+export function defaultCoverRegions(W, H) {
+  const w = Math.max(1, Math.round(W));
+  const h = Math.max(1, Math.round(H));
+  return [
+    // Top-right network bug (Fox Weather / network logo) — generous
+    {
+      x: Math.round(w * 0.70),
+      y: 0,
+      w: Math.round(w * 0.30),
+      h: Math.round(h * 0.22),
+      role: 'top-right-bug',
+    },
+    // Top-left bug / clock / secondary mark
+    {
+      x: 0,
+      y: 0,
+      w: Math.round(w * 0.24),
+      h: Math.round(h * 0.16),
+      role: 'top-left-bug',
+    },
+    // Lower-third left logo lockup
+    {
+      x: 0,
+      y: Math.round(h * 0.74),
+      w: Math.round(w * 0.36),
+      h: Math.round(h * 0.26),
+      role: 'lower-third-left',
+    },
+    // Lower-third / bottom-right bug
+    {
+      x: Math.round(w * 0.68),
+      y: Math.round(h * 0.74),
+      w: Math.round(w * 0.32),
+      h: Math.round(h * 0.26),
+      role: 'lower-third-right',
+    },
+    // Center lower-third / ticker brand band
+    {
+      x: Math.round(w * 0.22),
+      y: Math.round(h * 0.86),
+      w: Math.round(w * 0.56),
+      h: Math.round(h * 0.14),
+      role: 'lower-third-center',
+    },
+  ];
+}
+
+/**
+ * Resolve whether Phase 1 pixel rebrand is enabled.
+ * Default true when Watcher is on; explicit false opts out. When unset and
+ * watcher off, still defaults true so caption-path frames get rebranded.
+ *
+ * @param {object} [state]
+ */
+export function isPixelRebrandV1Enabled(state = {}) {
+  const v = state?.pixelRebrandV1Enabled;
+  if (v === false || v === 0 || v === '0' || v === 'false') return false;
+  if (v === true || v === 1 || v === '1' || v === 'true') return true;
+  // Default: on when watcher on; also on when desk enabled (frame path active).
+  if (state?.watcherV1Enabled) return true;
+  return true;
+}
+
+function runCommand(cmd, args, { timeoutMs = 60_000 } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: process.env,
+    });
+    const stdout = [];
+    const stderr = [];
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill('SIGKILL'); } catch { /* ignore */ }
+      resolve({
+        code: -1,
+        stdout: Buffer.concat(stdout),
+        stderr: Buffer.from(`timeout after ${timeoutMs}ms`),
+      });
+    }, timeoutMs);
+    child.stdout.on('data', (c) => stdout.push(Buffer.from(c)));
+    child.stderr.on('data', (c) => stderr.push(Buffer.from(c)));
+    child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code: -1, stdout: Buffer.alloc(0), stderr: Buffer.from(err.message || String(err)) });
+    });
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({
+        code: code ?? 1,
+        stdout: Buffer.concat(stdout),
+        stderr: Buffer.concat(stderr),
+      });
+    });
+  });
+}
+
+/**
+ * Build SVG overlay: solid cover bars + Cloud Computer AI.com brand paint.
+ * Keeps center weather map open.
+ */
+export function buildRebrandOverlaySvg(W, H, {
+  regions = null,
+  severity = 'INFO',
+  headline = '',
+  place = '',
+  stampLine = '',
+} = {}) {
+  const covers = Array.isArray(regions) && regions.length
+    ? regions
+    : defaultCoverRegions(W, H);
+  const sev = String(severity || 'INFO').toUpperCase().slice(0, 24);
+  const sevColor = sev === 'BREAKING' || sev === 'WARNING'
+    ? '#ff5252'
+    : sev === 'WATCH' || sev === 'ADVISORY'
+      ? '#ffb74d'
+      : '#4fc3f7';
+  const hl = escapeXml(String(headline || '').slice(0, 56));
+  const pl = escapeXml(String(place || '').slice(0, 60));
+  const stamp = escapeXml(String(stampLine || '').slice(0, 120));
+  const brand = escapeXml(BRAND_MARK);
+  const sub = escapeXml(BRAND_SUB);
+  const footer = escapeXml(BRAND_FOOTER);
+
+  const coverRects = covers.map((r) => (
+    `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#050b14" fill-opacity="1"/>`
+  )).join('\n  ');
+
+  // Brand lockup sits in the top-left cover zone (where competitor bugs usually are).
+  const brandX = 28;
+  const brandY = 42;
+  // Thin severity rail — does not hide map content.
+  const rail = `<rect x="0" y="0" width="8" height="${H}" fill="${sevColor}"/>`;
+
+  // Lower brand strip inside the left lower-third cover (replaces FOX lower-third logo).
+  const lowerBrandY = Math.round(H * 0.82) + 36;
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+  ${coverRects}
+  ${rail}
+  <text x="${brandX}" y="${brandY}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${Math.max(18, Math.round(H * 0.028))}" font-weight="700" fill="${sevColor}" letter-spacing="3">${escapeXml(sev)}</text>
+  <text x="${brandX}" y="${brandY + Math.round(H * 0.045)}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${Math.max(22, Math.round(H * 0.036))}" font-weight="700" fill="#f4f7fb">${brand}</text>
+  <text x="${brandX}" y="${brandY + Math.round(H * 0.078)}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${Math.max(14, Math.round(H * 0.022))}" fill="#9ab0c8" letter-spacing="3">${sub}</text>
+  ${stamp ? `<text x="${brandX}" y="${brandY + Math.round(H * 0.105)}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="${Math.max(12, Math.round(H * 0.016))}" fill="#8fa3b8">${stamp}</text>` : ''}
+  <text x="${brandX}" y="${lowerBrandY}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${Math.max(20, Math.round(H * 0.032))}" font-weight="700" fill="#f4f7fb">${brand}</text>
+  ${hl ? `<text x="${brandX}" y="${lowerBrandY + Math.round(H * 0.04)}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${Math.max(16, Math.round(H * 0.026))}" fill="#c5d4e6">${hl}</text>` : ''}
+  ${pl ? `<text x="${brandX}" y="${lowerBrandY + Math.round(H * 0.07)}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${Math.max(14, Math.round(H * 0.022))}" fill="#9ab0c8">${pl}</text>` : ''}
+  <text x="${Math.round(W * 0.74)}" y="${Math.round(H * 0.08)}" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="${Math.max(14, Math.round(H * 0.022))}" font-weight="700" fill="#f4f7fb">${brand}</text>
+  <text x="${Math.round(W * 0.74)}" y="${Math.round(H * 0.11)}" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="${Math.max(12, Math.round(H * 0.018))}" fill="#9ab0c8" letter-spacing="2">LIVE REBRAND</text>
+  <text x="${brandX}" y="${H - 18}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${Math.max(12, Math.round(H * 0.018))}" fill="#c5d4e6" letter-spacing="1">${footer}</text>
+</svg>`;
+}
+
+/**
+ * Pixel-identical rebrand: same W×H, weather pixels kept, FOX chrome covered.
+ *
+ * @param {Buffer|string} input - image buffer or filesystem path
+ * @param {object} [opts]
+ * @returns {Promise<{buffer:Buffer, width:number, height:number, format:string, regions:object[]}>}
+ */
+export async function pixelRebrandFrame(input, opts = {}) {
+  const sharp = await loadSharp();
+  let inputBuf;
+  if (Buffer.isBuffer(input)) {
+    inputBuf = input;
+  } else if (typeof input === 'string') {
+    inputBuf = fs.readFileSync(input);
+  } else {
+    throw new Error('pixelRebrandFrame: input must be Buffer or path');
+  }
+  if (!inputBuf || inputBuf.length < 64) {
+    throw new Error('pixelRebrandFrame: empty input');
+  }
+
+  const severity = opts.severity || 'INFO';
+  const headline = opts.headline || '';
+  const place = opts.place || '';
+  const stampLine = opts.stampLine || '';
+
+  if (sharp) {
+    const base = sharp(inputBuf, { failOn: 'none' });
+    const meta = await base.metadata();
+    const W = meta.width || 0;
+    const H = meta.height || 0;
+    if (!W || !H) throw new Error('pixelRebrandFrame: could not read image dimensions');
+
+    const regions = opts.regions || defaultCoverRegions(W, H);
+    const overlaySvg = buildRebrandOverlaySvg(W, H, {
+      regions,
+      severity,
+      headline,
+      place,
+      stampLine,
+    });
+    const overlayBuf = await sharp(Buffer.from(overlaySvg)).png().toBuffer();
+
+    // No resize — preserve native dimensions. High JPEG quality keeps map readable.
+    const outBuf = await sharp(inputBuf, { failOn: 'none' })
+      .composite([{ input: overlayBuf, top: 0, left: 0 }])
+      .jpeg({ quality: 92, mozjpeg: true })
+      .toBuffer();
+
+    return {
+      buffer: outBuf,
+      width: W,
+      height: H,
+      format: 'jpeg',
+      regions,
+    };
+  }
+
+  // ffmpeg fallback: solid drawbox covers + drawtext brand (still no map redraw).
+  const tmpDir = opts.tmpDir || path.join(process.cwd(), '.gev-cache', 'ccai-pixel-rebrand-tmp');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const inPath = path.join(tmpDir, `in-${process.pid}-${Date.now()}.jpg`);
+  const outPath = path.join(tmpDir, `out-${process.pid}-${Date.now()}.jpg`);
+  fs.writeFileSync(inPath, inputBuf);
+
+  // Probe size
+  const probe = await runCommand('ffprobe', [
+    '-v', 'error', '-select_streams', 'v:0',
+    '-show_entries', 'stream=width,height', '-of', 'csv=p=0', inPath,
+  ], { timeoutMs: 15_000 });
+  const dims = String(probe.stdout || '').toString().trim().split(/[,\sx]+/).map(Number);
+  const W = dims[0] || 1280;
+  const H = dims[1] || 720;
+  const regions = opts.regions || defaultCoverRegions(W, H);
+  const boxes = regions.map((r) => (
+    `drawbox=x=${r.x}:y=${r.y}:w=${r.w}:h=${r.h}:color=black@0.94:t=fill`
+  ));
+  const brandSafe = BRAND_MARK.replace(/:/g, '\\:').replace(/'/g, '');
+  const vf = [
+    ...boxes,
+    `drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='${brandSafe}':x=28:y=48:fontsize=28:fontcolor=white`,
+    `drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='LIVE REBRAND':x=28:y=86:fontsize=18:fontcolor=0x9ab0c8`,
+    `drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='${BRAND_FOOTER.replace(/:/g, '\\:').replace(/'/g, '')}':x=28:y=h-36:fontsize=16:fontcolor=0xc5d4e6`,
+  ].join(',');
+
+  const conv = await runCommand('ffmpeg', [
+    '-y', '-loglevel', 'error', '-i', inPath,
+    '-vf', vf,
+    '-frames:v', '1', '-q:v', '2', outPath,
+  ], { timeoutMs: 45_000 });
+
+  try { fs.unlinkSync(inPath); } catch { /* ignore */ }
+  if (conv.code !== 0 || !fs.existsSync(outPath)) {
+    try { fs.unlinkSync(outPath); } catch { /* ignore */ }
+    throw new Error(`pixelRebrandFrame ffmpeg failed: ${String(conv.stderr || '').slice(0, 200)}`);
+  }
+  const outBuf = fs.readFileSync(outPath);
+  try { fs.unlinkSync(outPath); } catch { /* ignore */ }
+  return {
+    buffer: outBuf,
+    width: W,
+    height: H,
+    format: 'jpeg',
+    regions,
+  };
+}
+
+/**
+ * Convenience: rebrand a file to an output path.
+ */
+export async function pixelRebrandToFile(inputPath, outputPath, opts = {}) {
+  const result = await pixelRebrandFrame(inputPath, opts);
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  const tmp = `${outputPath}.${process.pid}.tmp.jpg`;
+  fs.writeFileSync(tmp, result.buffer);
+  fs.renameSync(tmp, outputPath);
+  return { ...result, path: outputPath };
+}
+
+export default {
+  BRAND_SPOKEN,
+  BRAND_MARK,
+  BRAND_SUB,
+  BRAND_FOOTER,
+  defaultCoverRegions,
+  isPixelRebrandV1Enabled,
+  buildRebrandOverlaySvg,
+  pixelRebrandFrame,
+  pixelRebrandToFile,
+};

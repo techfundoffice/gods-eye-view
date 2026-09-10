@@ -1,1 +1,1 @@
-POST /api/youtube/live/go - {"error":{"kind":"authentication","message":"Sign in to YouTube to go live."}}
+TRY /api/youtube/live/restart - {"error":{"kind":"authentication","message":"Sign in to YouTube to go live."}}

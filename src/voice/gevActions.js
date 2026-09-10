@@ -814,6 +814,7 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
     }
 
     if (name === 'fly_to_location') {
+      ensureCesiumRenderLoop(viewer);
       return flyToRequestedLocation(viewer, args, {
         styleManager,
         runImmediate: typeof styleManager?.runImmediateLocationNavigation === 'function'
@@ -2267,6 +2268,30 @@ function normalizeStyle(value) {
   if (raw === 'flir') return 'thermal';
   if (ALLOWED_STYLES.has(raw)) return raw;
   return null;
+}
+
+function ensureCesiumRenderLoop(viewer) {
+  // GEV_AP_RENDER_LOOP_OW0153: puppeteer/stream tabs can leave Cesium's
+  // useDefaultRenderLoop latched false (_renderLoopRunning false) after
+  // takeFrameClock or a renderError path. flyTo then returns ok but never
+  // advances — soft-fly episodes narrate while the camera stays parked.
+  if (!viewer || viewer.isDestroyed?.()) return false;
+  try {
+    const widget = viewer.cesiumWidget || viewer._cesiumWidget;
+    const running = !!(widget && widget._renderLoopRunning);
+    if (viewer.useDefaultRenderLoop && running) return true;
+    try { if (widget) widget._renderLoopRunning = false; } catch { /* ignore */ }
+    viewer.useDefaultRenderLoop = true;
+    try { if (widget) widget.useDefaultRenderLoop = true; } catch { /* ignore */ }
+    try {
+      viewer.clock.shouldAnimate = true;
+      viewer.clock.canAnimate = true;
+    } catch { /* ignore */ }
+    try { viewer.scene.requestRender(); } catch { /* ignore */ }
+    return !!viewer.useDefaultRenderLoop;
+  } catch {
+    return false;
+  }
 }
 
 async function flyToRequestedLocation(viewer, args, {

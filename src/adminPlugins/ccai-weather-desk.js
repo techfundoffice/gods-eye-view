@@ -112,6 +112,36 @@ export function renderCcaiWeatherDeskPane(container, context = {}) {
   speakRow.append(speakToggle, speakText);
   speakRow.setAttribute('for', 'admin-ccai-weather-desk-speak');
 
+  const uniqueRow = el(doc, 'label', 'admin-ccai-weather-desk-unique-row');
+  uniqueRow.style.cssText = 'display:flex;align-items:flex-start;gap:8px;margin:10px 0 6px;font-size:13px;color:#d5e4f4;';
+  const uniqueToggle = el(doc, 'input', 'admin-ccai-weather-desk-unique');
+  uniqueToggle.id = 'admin-ccai-weather-desk-unique';
+  uniqueToggle.type = 'checkbox';
+  uniqueToggle.checked = false;
+  const uniqueText = el(
+    doc,
+    'span',
+    null,
+    ' Phase 2 UNIQUE AI slide (default OFF). After LIVE REBRAND, optionally append Cloud Computer AI Weather · UNIQUE · {headline}. Skips when desk unchanged; failures keep LIVE REBRAND on air.',
+  );
+  uniqueRow.append(uniqueToggle, uniqueText);
+  uniqueRow.setAttribute('for', 'admin-ccai-weather-desk-unique');
+
+  const lowerThirdRow = el(doc, 'label', 'admin-ccai-weather-desk-lower-third-row');
+  lowerThirdRow.style.cssText = 'display:flex;align-items:flex-start;gap:8px;margin:10px 0 6px;font-size:13px;color:#d5e4f4;';
+  const lowerThirdToggle = el(doc, 'input', 'admin-ccai-weather-desk-lower-third');
+  lowerThirdToggle.id = 'admin-ccai-weather-desk-lower-third';
+  lowerThirdToggle.type = 'checkbox';
+  lowerThirdToggle.checked = false;
+  const lowerThirdText = el(
+    doc,
+    'span',
+    null,
+    ' Weather Desk Lower Third Banner (default OFF). When ON, shows #broadcast-lower-third on the homepage under the globe; when OFF, hides it (DOM kept) and clears screenshot-player lift.',
+  );
+  lowerThirdRow.append(lowerThirdToggle, lowerThirdText);
+  lowerThirdRow.setAttribute('for', 'admin-ccai-weather-desk-lower-third');
+
   const hearNote = el(
     doc,
     'p',
@@ -266,6 +296,12 @@ export function renderCcaiWeatherDeskPane(container, context = {}) {
     if (Object.prototype.hasOwnProperty.call(value, 'speakOnTick')) {
       speakToggle.checked = value.speakOnTick !== false;
     }
+    if (Object.prototype.hasOwnProperty.call(value, 'uniqueSlideV1Enabled')) {
+      uniqueToggle.checked = Boolean(value.uniqueSlideV1Enabled);
+    }
+    if (Object.prototype.hasOwnProperty.call(value, 'lowerThirdBannerEnabled')) {
+      lowerThirdToggle.checked = Boolean(value.lowerThirdBannerEnabled);
+    }
     const titles = Array.isArray(value.lastSlideTitles) && value.lastSlideTitles.length
       ? value.lastSlideTitles
       : [value.lastFrameItem?.title, value.lastDeskItem?.title].filter(Boolean);
@@ -274,6 +310,7 @@ export function renderCcaiWeatherDeskPane(container, context = {}) {
       `enabled: ${enabled ? 'YES' : 'NO'}`,
       `onAirMode: CURRENT-ONLY`,
       `speakOnTick: ${value.speakOnTick !== false ? 'ON' : 'OFF'}`,
+      `lowerThirdBannerEnabled: ${value.lowerThirdBannerEnabled ? 'ON' : 'OFF'}`,
       `youtubeVideoId: ${value.youtubeVideoId || '—'}`,
       `lastTickAt: ${value.lastTickAt || 'never'}`,
       `lastSlideTitles: ${titles.length ? titles.join(' | ') : '—'}`,
@@ -314,6 +351,7 @@ export function renderCcaiWeatherDeskPane(container, context = {}) {
       enabled: value.enabled,
       youtubeVideoId: value.youtubeVideoId,
       speakOnTick: value.speakOnTick !== false,
+      lowerThirdBannerEnabled: Boolean(value.lowerThirdBannerEnabled),
       onAirMode: 'CURRENT-ONLY',
       lastTickAt: value.lastTickAt,
       lastError: value.lastError,
@@ -455,11 +493,47 @@ export function renderCcaiWeatherDeskPane(container, context = {}) {
     }
   }
 
+  async function onUniqueToggle() {
+    message.hidden = true;
+    try {
+      paint(await api(fetchImpl, '/ccai-weather-desk', {
+        method: 'POST',
+        body: { uniqueSlideV1Enabled: Boolean(uniqueToggle.checked) },
+      }));
+      message.hidden = false;
+      message.textContent = uniqueToggle.checked
+        ? 'Phase 2 UNIQUE slide: ON — after LIVE REBRAND, append a unique Cloud Computer AI Weather slide when desk changes.'
+        : 'Phase 2 UNIQUE slide: OFF (default)';
+    } catch (error) {
+      message.hidden = false;
+      message.textContent = error?.message || 'Could not update UNIQUE slide toggle.';
+    }
+  }
+
+  async function onLowerThirdToggle() {
+    message.hidden = true;
+    try {
+      paint(await api(fetchImpl, '/ccai-weather-desk', {
+        method: 'POST',
+        body: { lowerThirdBannerEnabled: Boolean(lowerThirdToggle.checked) },
+      }));
+      message.hidden = false;
+      message.textContent = lowerThirdToggle.checked
+        ? 'Weather Desk Lower Third Banner: ON — homepage shows #broadcast-lower-third.'
+        : 'Weather Desk Lower Third Banner: OFF — homepage hides banner (HTML kept).';
+    } catch (error) {
+      message.hidden = false;
+      message.textContent = error?.message || 'Could not update lower third banner toggle.';
+    }
+  }
+
   form.addEventListener('submit', onSave);
   start.addEventListener('click', onStart);
   stop.addEventListener('click', onStop);
   tick.addEventListener('click', onTick);
   speakToggle.addEventListener('change', onSpeakToggle);
+  uniqueToggle.addEventListener('change', onUniqueToggle);
+  lowerThirdToggle.addEventListener('change', onLowerThirdToggle);
   watcherSave.addEventListener('click', onWatcherSave);
   root.append(
     title,
@@ -469,6 +543,8 @@ export function renderCcaiWeatherDeskPane(container, context = {}) {
     liveFeed,
     form,
     speakRow,
+    uniqueRow,
+    lowerThirdRow,
     hearNote,
     actions,
     watcherSection,
@@ -489,6 +565,8 @@ export function renderCcaiWeatherDeskPane(container, context = {}) {
     stop.removeEventListener?.('click', onStop);
     tick.removeEventListener?.('click', onTick);
     speakToggle.removeEventListener?.('change', onSpeakToggle);
+    uniqueToggle.removeEventListener?.('change', onUniqueToggle);
+    lowerThirdToggle.removeEventListener?.('change', onLowerThirdToggle);
     watcherSave.removeEventListener?.('click', onWatcherSave);
     if (typeof container.replaceChildren === 'function') container.replaceChildren();
   };

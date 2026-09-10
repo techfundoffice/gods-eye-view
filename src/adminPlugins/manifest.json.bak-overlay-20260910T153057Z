@@ -1,0 +1,86 @@
+[
+  {
+    "id": "openrouter",
+    "label": "OpenRouter",
+    "description": "Set the OpenRouter API key used by YouTube comments and COMMANDS (openrouter/free).",
+    "module": "./openrouter.js"
+  },
+  {
+    "id": "google-library",
+    "label": "Google API Library",
+    "description": "Google Maps Platform catalog, DEMO key, status, and verification.",
+    "module": "./google-library.js"
+  },
+  {
+    "id": "google-earth",
+    "label": "Google Earth",
+    "description": "Show Google Photorealistic 3D Tiles on the globe and report key/tileset status.",
+    "module": "./google-earth.js"
+  },
+  {
+    "id": "hermes-dashboard",
+    "label": "HERMES DASHBOARD Port 8000",
+    "description": "Open the authenticated bundled Hermes dashboard on Replit port 8000.",
+    "module": "./hermes-dashboard.js"
+  },
+  {
+    "id": "hermes-live-broadcast",
+    "label": "Hermes Live Broadcast",
+    "description": "Arm or stop the Hermes Live Broadcast session and securely store its Gemini API key.",
+    "module": "./hermes-live-broadcast.js"
+  },
+  {
+    "id": "gemini-billing",
+    "label": "Gemini Billing & Usage",
+    "description": "Deep links (new tab) to AI Studio credits/usage and Cloud Console Gemini metrics, quotas, and billing reports.",
+    "module": "./gemini-billing.js"
+  },
+  {
+    "id": "youtube-go-live",
+    "label": "YouTube Go Live",
+    "description": "Publish the globe to YouTube Live from an authenticated ADMIN session.",
+    "module": "./youtube-go-live.js"
+  },
+  {
+    "id": "youtube-ai-comment-harness",
+    "label": "Youtube AI Comment Harness",
+    "description": "Read YouTube comments into NextChat and apply validated #Task globe views.",
+    "module": "./youtube-ai-comment-harness.js"
+  },
+  {
+    "id": "royalty-free-music",
+    "label": "Royalty-Free Music",
+    "description": "Select beds for the left-nav speaker (#left-yt-music)",
+    "module": "./royalty-free-music.js"
+  },
+  {
+    "id": "image-library",
+    "label": "Image Library",
+    "description": "Youtube Chat brand logo above NOW TAKING REQUESTS (#youtube-chat-brand)",
+    "module": "./image-library.js"
+  },
+  {
+    "id": "radio-library",
+    "label": "Radio Library",
+    "description": "Curated internet-radio shortlist for the Radio companion",
+    "module": "./radio-library.js"
+  },
+  {
+    "id": "home-video",
+    "label": "Home Video Player",
+    "description": "Default video/playlist and the approved-channel list for the home player (#gev-home-video)",
+    "module": "./home-video.js"
+  },
+  {
+    "id": "screenshot-player",
+    "label": "Screenshot Player",
+    "description": "Upload and manage the persistent home-page screenshot slideshow (#gev-screenshot-player)",
+    "module": "./screenshot-player.js"
+  },
+  {
+    "id": "ccai-weather-desk",
+    "label": "Cloud Computer AI Weather Channel",
+    "description": "Cloud Computer AI Weather Channel: YouTube ingest \u2192 desk tick \u2192 CURRENT-ONLY air + Hermes Cloud Computer AI.com script; Slide Archive keeps history.",
+    "module": "./ccai-weather-desk.js"
+  }
+]
