@@ -6,10 +6,11 @@
 
 export const SCREENSHOT_PLAYER_ROOT_ID = 'gev-screenshot-player';
 export const SCREENSHOT_PLAYER_API = '/api/screenshot-player';
-export const SCREENSHOT_PLAYER_DEFAULT_SIZE = 'sm';
+export const SCREENSHOT_PLAYER_DEFAULT_SIZE = 'lg';
 export const SCREENSHOT_PLAYER_STORAGE_KEY = 'gev:screenshot-player:v1';
 export const SCREENSHOT_PLAYER_UPDATED_EVENT = 'gev:screenshot-player-updated';
 export const SCREENSHOT_PLAYER_REFRESH_MS = 2_000;
+export const SCREENSHOT_PLAYER_CURRENT_ONLY = true; // weather-desk air: hold newest beat only
 export const SCREENSHOT_PLAYER_FLOAT_SIZES = Object.freeze(['sm', 'md', 'lg']);
 export const SCREENSHOT_PLAYER_SIZES = Object.freeze([...SCREENSHOT_PLAYER_FLOAT_SIZES, 'fs']);
 
@@ -278,6 +279,12 @@ export function headlineFromScreenshotTitle(title) {
   return raw.replace(/^CCAI\s+Weather\s*[·|]\s*/i, '').trim() || raw;
 }
 
+
+export function newestScreenshotIndex(playlist) {
+  if (!Array.isArray(playlist) || playlist.length === 0) return -1;
+  return playlist.length - 1;
+}
+
 export function orderedScreenshotQueue(playlist, currentIndex) {
   if (!Array.isArray(playlist) || playlist.length < 2 || currentIndex < 0) return [];
   const queue = [];
@@ -308,13 +315,18 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   const minimizeButton = root.querySelector('[data-home-video-minimize]');
   const weatherDesk = doc.getElementById('broadcast-lower-third');
   const win = doc.defaultView || globalThis;
-  let size = readScreenshotSize(win.localStorage);
+  // Boot always Large + restored so weather slides are visibly showing on home.
+  let size = SCREENSHOT_PLAYER_DEFAULT_SIZE;
+  writeScreenshotSize(size, win.localStorage);
   let previousFloatSize = size;
-  let minimized = readScreenshotMinimized(win.localStorage);
+  let minimized = false;
+  writeScreenshotMinimized(false, win.localStorage);
   let playlist = [];
   let currentIndex = -1;
   let currentId = '';
   let secondsPerImage = 8;
+  const currentOnly = SCREENSHOT_PLAYER_CURRENT_ONLY;
+  try { root.dataset.airMode = currentOnly ? 'current' : 'carousel'; } catch { /* ignore */ }
   let slideTimer = 0;
   let refreshTimer = 0;
   let activeLayer = 0;
@@ -333,6 +345,11 @@ export function initScreenshotPlayer(doc = globalThis.document) {
 
   const playlistTickerLine = () => {
     if (!playlist.length) return '';
+    // Current-only air: ticker mirrors the on-air beat, not the live-window history shelf.
+    if (currentOnly) {
+      const idx = currentIndex >= 0 ? currentIndex : playlist.length - 1;
+      return String(playlist[idx]?.title || '').replace(/\s+/g, ' ').trim();
+    }
     const titles = playlist.map((item) => String(item?.title || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
     return titles.join('   ·   ');
   };
@@ -417,9 +434,15 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   const renderDetails = () => {
     const item = playlist[currentIndex];
     if (nowEl) {
-      nowEl.textContent = item
-        ? `NOW PLAYING · ${item.title} · ${currentIndex + 1}/${playlist.length}`
-        : '';
+      if (item) {
+        nowEl.hidden = false;
+        nowEl.textContent = currentOnly
+          ? `LIVE · CURRENT · ${item.title}`
+          : `NOW PLAYING · ${item.title} · ${currentIndex + 1}/${playlist.length}`;
+      } else {
+        nowEl.textContent = '';
+        nowEl.hidden = true;
+      }
     }
     // Playlist is a horizontal ticker, never a vertical scrolling list.
     if (queueEl) {
@@ -439,6 +462,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
       loadSequence += 1;
       for (const layer of layers) {
         layer.onload = null;
+        layer.onerror = null;
         layer.removeAttribute('src');
         layer.classList.remove('is-active');
       }
@@ -449,27 +473,35 @@ export function initScreenshotPlayer(doc = globalThis.document) {
     currentIndex = ((index % playlist.length) + playlist.length) % playlist.length;
     const item = playlist[currentIndex];
     currentId = item.id;
-    const nextLayer = immediate ? activeLayer : 1 - activeLayer;
+    // Weather-channel home: always crossfade onto a visible layer. Waiting only on
+    // onload left opacity:0 forever when decode stalled or cache oddities hit.
+    const nextLayer = immediate || currentOnly ? activeLayer : 1 - activeLayer;
     const image = layers[nextLayer];
     const sequence = ++loadSequence;
-    image.onload = () => {
+    const activate = () => {
       if (sequence !== loadSequence || stopped) return;
-      layers[activeLayer].classList.remove('is-active');
+      for (const layer of layers) layer.classList.remove('is-active');
       image.classList.add('is-active');
       activeLayer = nextLayer;
     };
-    image.alt = item.title;
+    image.onload = activate;
+    image.onerror = () => {
+      if (sequence !== loadSequence || stopped) return;
+      setStatus('SLIDE IMAGE FAILED TO LOAD', 'warn');
+      activate();
+    };
+    image.alt = item.title || 'Cloud Computer AI.com weather slide';
     image.src = item.url;
-    if (immediate) {
-      image.classList.add('is-active');
-      layers[1 - nextLayer].classList.remove('is-active');
-    }
+    // Paint immediately so homepage is never a blank black frame while bytes arrive.
+    activate();
     renderDetails();
   };
 
   const scheduleSlides = () => {
     win.clearInterval(slideTimer);
     slideTimer = 0;
+    // Weather-channel / current-only: pin newest — never carousel through older live-window items.
+    if (currentOnly) return;
     if (playlist.length > 1) {
       slideTimer = win.setInterval(() => show(currentIndex + 1), secondsPerImage * 1000);
     }
@@ -500,6 +532,17 @@ export function initScreenshotPlayer(doc = globalThis.document) {
 
       if (!playlist.length) {
         show(-1);
+      } else if (currentOnly) {
+        // Always hold the newest on-air beat; new appends jump display immediately.
+        const newest = newestScreenshotIndex(playlist);
+        const newestId = playlist[newest]?.id;
+        if (currentId !== newestId || currentIndex !== newest) {
+          show(newest, { immediate: oldIndex < 0 || appended });
+        } else if (changed) {
+          show(newest, { immediate: false });
+        } else {
+          renderDetails();
+        }
       } else if (appended) {
         show(playlist.length - 1, { immediate: oldIndex < 0 });
       } else if (changed) {
@@ -601,6 +644,7 @@ export function initScreenshotPlayer(doc = globalThis.document) {
   const api = {
     setTickerText: (line, opts) => tickerCtrl?.setText?.(line, opts),
     clearHermesTicker: () => tickerCtrl?.clearHermesOwnership?.(),
+    isCurrentOnly: () => currentOnly,
     getCurrent: () => (playlist[currentIndex]
       ? {
           ...playlist[currentIndex],

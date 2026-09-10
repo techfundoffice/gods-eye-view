@@ -49,7 +49,7 @@ export const LIVE_BOUNDS = Object.freeze({
 export const LIVE_MAX_LOG_LINES = 60;
 
 /** Chromium navigation wait — `networkidle2` never settles on a polling globe. */
-export const LIVE_CAPTURE_WAIT_UNTIL = 'domcontentloaded';
+export const LIVE_CAPTURE_WAIT_UNTIL = 'commit'; // ow1211: domcontentloaded never fires when Cesium/SwiftShader blocks main thread
 
 /** Selector that means the globe surface (or at least its container) is present. */
 export const LIVE_CAPTURE_CANVAS_SELECTOR = '#cesiumContainer canvas';
@@ -607,7 +607,10 @@ export function buildChromiumArgs(options) {
  * @returns {Promise<void>}
  */
 export async function prepareCapturePage(page, options) {
-  await installExecutorRequestAuthentication(page, options?.executorSession);
+  // ow1335: hard-timeout capture goto + CDP Page.navigate fallback when puppeteer
+  // lifecycle wait leaves the capture tab on about:blank (empty ffmpeg pipe).
+  // Mark capture executor before navigation; defer Network interception until AFTER
+  // goto so Cesium/SwiftShader cold-start cannot block Network.enable forever.
   if (options?.executorSession && typeof page?.evaluateOnNewDocument === 'function') {
     await page.evaluateOnNewDocument(() => {
       Object.defineProperty(globalThis, '__GEV_CAPTURE_EXECUTOR__', {
@@ -621,15 +624,67 @@ export async function prepareCapturePage(page, options) {
   if (options?.extraHeaders && typeof page.setExtraHTTPHeaders === 'function') {
     await page.setExtraHTTPHeaders(options.extraHeaders);
   }
-  await page.goto(options.captureUrl, {
-    waitUntil: LIVE_CAPTURE_WAIT_UNTIL,
-    timeout: 60_000,
-  });
-  if (typeof page.waitForSelector !== 'function') return;
+  const gotoMs = Math.max(
+    10_000,
+    Number(process.env.LIVE_CAPTURE_GOTO_TIMEOUT_MS) || 45_000,
+  );
+  let navigated = false;
+  let lastError = null;
   try {
-    await page.waitForSelector(LIVE_CAPTURE_CANVAS_SELECTOR, { timeout: 15_000 });
-  } catch {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await Promise.race([
+      page.goto(options.captureUrl, {
+        waitUntil: LIVE_CAPTURE_WAIT_UNTIL,
+        timeout: gotoMs,
+      }),
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`capture goto hard-timeout after ${gotoMs}ms`)),
+        gotoMs + 2_000,
+      )),
+    ]);
+    navigated = true;
+  } catch (error) {
+    lastError = error;
+    console.warn('[liveStream] page.goto failed, trying CDP Page.navigate:', error?.message || error);
+  }
+  if (!navigated) {
+    try {
+      const client = typeof page.createCDPSession === 'function'
+        ? await page.createCDPSession()
+        : null;
+      if (!client || typeof client.send !== 'function') {
+        throw lastError || new Error('CDP session unavailable for capture navigate fallback');
+      }
+      await Promise.race([
+        client.send('Page.navigate', { url: options.captureUrl }),
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error('CDP Page.navigate hard-timeout after 20s')),
+          20_000,
+        )),
+      ]);
+      // Give Cesium a bounded paint window without waiting on full load lifecycle.
+      await new Promise((resolve) => setTimeout(resolve, 8_000));
+      const url = typeof page.url === 'function' ? String(page.url() || '') : '';
+      if (!url || url === 'about:blank') {
+        throw lastError || new Error('capture still on about:blank after CDP navigate');
+      }
+      navigated = true;
+      console.warn('[liveStream] capture URL after CDP fallback:', url.slice(0, 120));
+    } catch (error) {
+      throw lastError || error;
+    }
+  }
+  if (typeof page.waitForSelector === 'function') {
+    try {
+      await page.waitForSelector(LIVE_CAPTURE_CANVAS_SELECTOR, { timeout: 30_000 });
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+  try {
+    await installExecutorRequestAuthentication(page, options?.executorSession);
+  } catch (error) {
+    // Non-fatal: globe capture can continue without executor header injection.
+    console.warn('[liveStream] executor request auth skipped:', error?.message || error);
   }
 }
 
@@ -649,7 +704,18 @@ export async function installExecutorRequestAuthentication(page, session) {
   if (!credential || !headerName || !routePrefixes.length
     || typeof page?.setRequestInterception !== 'function'
     || typeof page?.on !== 'function') return false;
-  await page.setRequestInterception(true);
+  try {
+    await Promise.race([
+      page.setRequestInterception(true),
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error('setRequestInterception timed out (Network.enable)')),
+        25_000,
+      )),
+    ]);
+  } catch (error) {
+    console.warn('[liveStream] setRequestInterception failed:', error?.message || error);
+    return false;
+  }
   page.on('request', (request) => {
     let inject = false;
     try {
@@ -769,6 +835,8 @@ async function defaultLaunchBrowser({ executablePath, args, options }) {
     executablePath,
     args,
     headless: true,
+    // Cesium/SwiftShader cold-start can block CDP domains > default 180s (Network.enable timeout).
+    protocolTimeout: 600_000,
     defaultViewport: { width: options.width, height: options.height },
   });
   const page = await browser.newPage();

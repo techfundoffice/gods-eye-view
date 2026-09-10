@@ -1,8 +1,9 @@
 /**
- * Home left-rail Hermes Live Broadcast Start/Stop.
+ * Home left-rail Hermes Youtube Caption Reader.
  * Clones ADMIN → Hermes Live Broadcast onto the homepage left-yt chrome strip.
  * Same endpoints: /api/admin/hermes-live-broadcast[/start|/stop]
- * Does NOT enable CCAI Weather Desk ticks — Hermes air chain only.
+ * Optional row: Watcher START owns the weather channel (watch+speak).
+ * This Caption Reader START is only needed if Watcher is off and you want speech alone.
  *
  * @module leftHermesLiveBroadcast
  */
@@ -11,7 +12,7 @@ import { createHermesLiveBroadcastController } from './hermesLiveBroadcast.js';
 import { createHermesLiveHomePlayer } from './hermesLiveHomePlayer.js';
 
 const STATUS_POLL_MS = 2000;
-const LABEL = 'Hermes Live Broadcast Start Stop';
+const LABEL = 'Hermes Youtube Caption Reader';
 
 /**
  * @param {Document} [doc]
@@ -28,7 +29,7 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
   const startBtn = doc.getElementById('left-hermes-live-start');
   const stopBtn = doc.getElementById('left-hermes-live-stop');
   const labelEl = doc.getElementById('left-hermes-live-label');
-  if (!statusEl || !startBtn || !stopBtn) return null;
+  if (!startBtn || !stopBtn) return null;
 
   if (labelEl) labelEl.textContent = LABEL;
 
@@ -49,7 +50,7 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
 
   function tip(text) {
     const t = String(text || '');
-    statusEl.title = t;
+    if (statusEl) statusEl.title = t;
     startBtn.title = t ? `${LABEL} · ${t}` : `${LABEL} · START`;
     stopBtn.title = t ? `${LABEL} · ${t}` : `${LABEL} · STOP`;
     root.title = t ? `${LABEL} · ${t}` : LABEL;
@@ -67,9 +68,11 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
     else if (active) short = 'LIVE';
     else if (value.state === 'stopped') short = 'STOP';
     else if (present) short = 'RDY';
-    statusEl.textContent = short;
-    statusEl.dataset.state = active ? 'active' : (present ? 'ready' : 'missing');
-    statusEl.classList.toggle('warn', Boolean(err) || (!present && !active));
+    if (statusEl) {
+      statusEl.textContent = short;
+      statusEl.dataset.state = active ? 'active' : (present ? 'ready' : 'missing');
+      statusEl.classList.toggle('warn', Boolean(err) || (!present && !active));
+    }
     const detail = !present
       ? 'Gemini key required (ADMIN)'
       : (err
@@ -94,9 +97,11 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
       paint(await controller.getStatus());
     } catch (error) {
       const msg = error?.message || 'Status failed';
-      statusEl.textContent = error?.status === 401 ? 'AUTH' : 'ERR';
-      statusEl.dataset.state = 'error';
-      statusEl.classList.add('warn');
+      if (statusEl) {
+        statusEl.textContent = error?.status === 401 ? 'AUTH' : 'ERR';
+        statusEl.dataset.state = 'error';
+        statusEl.classList.add('warn');
+      }
       tip(msg);
       if (error?.status === 401 || error?.kind === 'auth') {
         startBtn.disabled = true;
@@ -110,32 +115,38 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
     busy = true;
     startBtn.disabled = true;
     stopBtn.disabled = true;
+    let errTip = '';
     try {
       await fn();
+    } catch (error) {
+      errTip = error?.message || 'Request failed';
+      tip(errTip);
+      if (statusEl) {
+        statusEl.textContent = 'ERR';
+        statusEl.classList.add('warn');
+      }
     } finally {
       busy = false;
-      await refresh();
+      try {
+        await refresh();
+      } catch { /* ignore */ }
+      // refresh paints READY/STOPPED from status; keep failure visible on title
+      if (errTip) tip(errTip);
     }
   }
 
   async function onStart() {
     await runBusy(async () => {
       tip('Starting…');
-      statusEl.textContent = '…';
-      try {
-        const value = await controller.start();
-        paint(value);
-        try { homePlayer.start(); } catch { /* ignore */ }
-        try { homePlayer.unlockAudio?.(); } catch { /* ignore */ }
-        for (let i = 0; i < 6; i += 1) {
-          await new Promise((r) => setTimeout(r, 1200));
-          try { paint(await controller.getStatus()); } catch { break; }
-          if (lastActive) break;
-        }
-      } catch (error) {
-        tip(error?.message || 'Could not start Hermes Live Broadcast');
-        statusEl.textContent = 'ERR';
-        statusEl.classList.add('warn');
+      if (statusEl) statusEl.textContent = '…';
+      const value = await controller.start();
+      paint(value);
+      try { homePlayer.start(); } catch { /* ignore */ }
+      try { homePlayer.unlockAudio?.(); } catch { /* ignore */ }
+      for (let i = 0; i < 6; i += 1) {
+        await new Promise((r) => setTimeout(r, 1200));
+        try { paint(await controller.getStatus()); } catch { break; }
+        if (lastActive) break;
       }
     });
   }
@@ -143,15 +154,9 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
   async function onStop() {
     await runBusy(async () => {
       tip('Stopping…');
-      statusEl.textContent = '…';
-      try {
-        try { homePlayer.stop(); } catch { /* ignore */ }
-        paint(await controller.stop());
-      } catch (error) {
-        tip(error?.message || 'Could not stop Hermes Live Broadcast');
-        statusEl.textContent = 'ERR';
-        statusEl.classList.add('warn');
-      }
+      if (statusEl) statusEl.textContent = '…';
+      try { homePlayer.stop(); } catch { /* ignore */ }
+      paint(await controller.stop());
     });
   }
 

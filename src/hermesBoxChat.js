@@ -2290,45 +2290,44 @@ export function initHermesBoxChat({
     try { return storage?.getItem?.('gev:cloudy-stopped') === '1'; } catch { return false; }
   };
 
-  // Homepage default: auto-connect Hermes Live PCM (SSE) + ensure server session
-  // when Gemini key is present. Visitors hear narration without ADMIN START.
-  // Stop Cloudy mutes until refresh; any first click unlocks AudioContext if browser requires it.
+  // GEV_HERMES_LIVE_HOME_OFF_DEFAULT_V1 — Caption Reader OFF on reload.
+  // Do NOT auto-connect PCM / POST start / unlock on homepage load.
+  // User must press START on left-nav Hermes Youtube Caption Reader to hear Hermes.
+  // (home player still created above for left-nav START and Stop Cloudy.)
   try {
-    const fetchHome = windowRef?.fetch?.bind?.(windowRef) || fetch;
-    const kickHermesLiveHome = async () => {
-      try {
-        if (isHermesLiveMuted()) return;
-        // Public status GET also arms server auto-start when key present.
-        const st = await fetchHome('/api/admin/hermes-live-broadcast', {
-          credentials: 'same-origin',
-          headers: { Accept: 'application/json' },
-        }).then((r) => r.json()).catch(() => ({}));
-        if (isHermesLiveMuted()) return;
-        if (st?.present === false) {
-          hermesLiveHome?.paintTranscript?.('HERMES LIVE · key required (ADMIN)');
-          return;
-        }
-        // If operator cookie present, also POST start (idempotent with server ensure).
-        if (!st?.active && !st?.session?.active) {
-          try {
-            await fetchHome('/api/admin/hermes-live-broadcast/start', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/json', 'X-GEV-Admin': '1', Accept: 'application/json' },
-              body: '{}',
-            });
-          } catch { /* visitors without admin cookie still get public SSE */ }
-        }
-        if (isHermesLiveMuted()) return;
-        hermesLiveHome?.start?.();
-        try { hermesLiveHome?.unlockAudio?.(); } catch { /* ignore */ }
-      } catch { /* ignore */ }
-    };
-    // Unmute default: always schedule kicks (Stop Cloudy can still cancel via isHermesLiveMuted).
-    windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 400);
-    windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 900);
-    // Retry once after Vite / Gemini connect settle.
-    windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 4500);
+    if (false) {
+      const fetchHome = windowRef?.fetch?.bind?.(windowRef) || fetch;
+      const kickHermesLiveHome = async () => {
+        try {
+          if (isHermesLiveMuted()) return;
+          const st = await fetchHome('/api/admin/hermes-live-broadcast', {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+          }).then((r) => r.json()).catch(() => ({}));
+          if (isHermesLiveMuted()) return;
+          if (st?.present === false) {
+            hermesLiveHome?.paintTranscript?.('HERMES LIVE · key required (ADMIN)');
+            return;
+          }
+          if (!st?.active && !st?.session?.active) {
+            try {
+              await fetchHome('/api/admin/hermes-live-broadcast/start', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-GEV-Admin': '1', Accept: 'application/json' },
+                body: '{}',
+              });
+            } catch { /* ignore */ }
+          }
+          if (isHermesLiveMuted()) return;
+          hermesLiveHome?.start?.();
+          try { hermesLiveHome?.unlockAudio?.(); } catch { /* ignore */ }
+        } catch { /* ignore */ }
+      };
+      windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 400);
+      windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 900);
+      windowRef?.setTimeout?.(() => { void kickHermesLiveHome(); }, 4500);
+    }
   } catch { /* ignore */ }
 
   const stopCloudyAll = (reason = 'stop-button') => {

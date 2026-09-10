@@ -26,7 +26,7 @@ function apiFromFetch(fetchImpl = globalThis.fetch) {
     const response = await fetchImpl(`/api/admin${path}`, {
       method,
       headers,
-      credentials: 'same-origin',
+      credentials: 'include',
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const payload = await response.json().catch(() => ({}));

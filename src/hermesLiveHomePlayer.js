@@ -77,7 +77,7 @@ export function createHermesLiveHomePlayer({
     return false;
   }
 
-  const NEUTRAL_TICKER = 'CCAI WEATHER · STAND BY';
+  const NEUTRAL_TICKER = 'CLOUD COMPUTER AI.COM · STAND BY';
 
   /** Admin / console only — never scroll billing or API failures on-air. */
   function paintAdminError(msg) {

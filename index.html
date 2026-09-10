@@ -26,8 +26,8 @@
     </div>
     <div class="broadcast-lower-third-ticker" data-broadcast-ticker>Local time · World weather desk · Forecast updating</div>
   </section>
-  <div id="gev-screenshot-player-anchor">
-    <section id="gev-screenshot-player" class="gev-home-video" data-size="sm" data-minimized="false" aria-label="Screenshot player">
+  <div id="gev-screenshot-player-anchor" data-player-size="lg">
+    <section id="gev-screenshot-player" class="gev-home-video" data-size="lg" data-minimized="false" aria-label="Screenshot player">
       <div class="gev-home-video-window-bar">
         <span>SCREENSHOT PLAYER</span>
         <button type="button" data-home-video-minimize aria-expanded="true" title="Minimize screenshot player" aria-label="Minimize screenshot player">—</button>
@@ -38,9 +38,9 @@
       <div class="gev-home-video-bar">
         <span class="gev-screenshot-player-format" hidden>1920 × 1080 · PNG/JPEG</span>
         <div class="gev-home-video-sizes" role="group" aria-label="Screenshot player size">
-          <button class="scene-btn" type="button" data-home-video-size="sm" aria-pressed="true" title="Small">S</button>
-          <button class="scene-btn" type="button" data-home-video-size="md" aria-pressed="true" title="Medium">M</button>
-          <button class="scene-btn" type="button" data-home-video-size="lg" aria-pressed="false" title="Large" aria-label="Large">L</button>
+          <button class="scene-btn" type="button" data-home-video-size="sm" aria-pressed="false" title="Small">S</button>
+          <button class="scene-btn" type="button" data-home-video-size="md" aria-pressed="false" title="Medium">M</button>
+          <button class="scene-btn" type="button" data-home-video-size="lg" aria-pressed="true" title="Large" aria-label="Large">L</button>
           <button class="scene-btn" type="button" data-home-video-size="fs" aria-pressed="false" title="Fullscreen" aria-label="Fullscreen">F</button>
         </div>
       </div>
@@ -270,6 +270,20 @@
                       <path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
                     </svg>
                   </button>
+                  <button
+                    type="button"
+                    id="hermes-box-workspace-toggle"
+                    class="hermes-box-top-action hermes-box-workspace-toggle"
+                    title="Workspace"
+                    aria-label="Open workspace"
+                    aria-haspopup="dialog"
+                    aria-expanded="false"
+                    aria-controls="hermes-box-workspace-drawer"
+                  >
+                    <svg class="hermes-box-workspace-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                      <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/>
+                    </svg>
+                  </button>
                 </div>
               </div>
               <div id="hermes-box-recent-panel" class="hermes-box-recent-panel" hidden role="dialog" aria-label="Recent Tasks">
@@ -283,20 +297,7 @@
                 <button type="button" id="hermes-box-settings-clear-recent" class="hermes-box-settings-item">Clear recent tasks</button>
                 <button type="button" id="hermes-box-settings-new-task" class="hermes-box-settings-item">New task</button>
               </div>
-              <button
-                type="button"
-                id="hermes-box-workspace-toggle"
-                class="hermes-box-workspace-toggle"
-                title="Workspace"
-                aria-label="Open workspace"
-                aria-haspopup="dialog"
-                aria-expanded="false"
-                aria-controls="hermes-box-workspace-drawer"
-              >
-                <svg class="hermes-box-workspace-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-                  <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/>
-                </svg>
-              </button>
+              
               <div id="hermes-box-workspace-scrim" class="hermes-box-workspace-scrim" hidden></div>
               <aside
                 id="hermes-box-workspace-drawer"
@@ -956,6 +957,18 @@
   </div>
 
   <div id="left-panel-stack">
+    <!-- Hermes Live: pinned under circular icon row, above Ask YouTube (outside clipped #left-yt-chrome) -->
+    <div id="left-watcher-row" class="left-yt-row left-yt-row-watcher" role="group" aria-label="Gemini Video + Captions Watcher" data-state="idle">
+      <span id="left-watcher-label" class="left-watcher-label">Gemini Video + Captions Watcher</span>
+      <button id="left-watcher-start" class="scene-btn left-watcher-btn" type="button" title="Gemini Video + Captions Watcher · START" aria-label="Gemini Video + Captions Watcher Start">START</button>
+      <button id="left-watcher-stop" class="scene-btn scene-btn-danger left-watcher-btn" type="button" title="Gemini Video + Captions Watcher · STOP" aria-label="Gemini Video + Captions Watcher Stop" disabled>STOP</button>
+      <span id="left-watcher-status" class="left-watcher-status" data-state="idle">OFF</span>
+    </div>
+    <div id="left-hermes-live-row" class="left-yt-row left-yt-row-hermes-live" role="group" aria-label="Voice only (optional)" data-state="idle" title="Optional — Watcher START already turns on speech">
+      <span id="left-hermes-live-label" class="left-hermes-live-label">Voice only (optional)</span>
+      <button id="left-hermes-live-start" class="scene-btn left-hermes-live-btn" type="button" title="Voice only (optional) · START — Watcher START already includes speech" aria-label="Voice only optional Start">START</button>
+      <button id="left-hermes-live-stop" class="scene-btn scene-btn-danger left-hermes-live-btn" type="button" title="Voice only (optional) · STOP" aria-label="Voice only optional Stop" disabled>STOP</button>
+    </div>
     <nav id="left-yt-chrome" class="left-yt-chrome" aria-label="YouTube-style quick actions">
     <div class="left-yt-row left-yt-row-actions">
       <button id="left-yt-ask" class="left-yt-ask" type="button" title="Ask YouTube">
@@ -1000,12 +1013,6 @@
       </label>
     </div>
 
-    <div id="left-hermes-live-row" class="left-yt-row left-yt-row-hermes-live" role="group" aria-label="Hermes Live Broadcast Start Stop" data-state="idle">
-      <span id="left-hermes-live-label" class="left-hermes-live-label">Hermes Live Broadcast Start Stop</span>
-      <button id="left-hermes-live-start" class="scene-btn left-hermes-live-btn" type="button" title="Hermes Live Broadcast Start Stop · START" aria-label="Hermes Live Broadcast Start">START</button>
-      <button id="left-hermes-live-stop" class="scene-btn scene-btn-danger left-hermes-live-btn" type="button" title="Hermes Live Broadcast Start Stop · STOP" aria-label="Hermes Live Broadcast Stop" disabled>STOP</button>
-      <span id="left-hermes-live-status" class="left-hermes-live-status" role="status" data-state="idle" title="Loading…">…</span>
-    </div>
 </nav>
 <div id="left-nav-autoscroll-bar" class="left-nav-autoscroll-bar">
     <label class="left-nav-autoscroll-label" for="left-nav-autoscroll">

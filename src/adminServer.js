@@ -43,6 +43,10 @@ import { publicComposioError } from './composioAdminServer.js';
 import { createOpenRouterAdminSecret, resolveOpenRouterApiKey } from './openrouterAdminSecret.js';
 import { createHermesLiveBroadcastSecret } from './hermesLiveBroadcastSecret.js';
 import { createCcaiWeatherDesk } from './ccaiWeatherDesk.js';
+import {
+  readScreenshotPlayerArchive,
+  deleteScreenshotPlayerArchiveItem,
+} from './screenshotPlayerServer.js';
 // GEV_CCAI_DESK_ENABLE_NUDGE_V1
 
 import { createHermesLiveGeminiSession } from './hermesLiveGeminiSession.js';
@@ -268,6 +272,17 @@ export function createAdminMiddleware({
     }
   }
 
+  /** Weather Desk speak-on-tick is the primary air audio — pause slideshow auto-narrate loop. */
+  function isWeatherDeskSpeakPrimary() {
+    try {
+      const st = ccaiWeatherDesk?.getStatus?.() || {};
+      return Boolean(st.enabled && st.speakOnTick === true);
+    } catch {
+      return false;
+    }
+  }
+
+
   function readScreenshotPlaylist() {
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(process.cwd(), '.gev-cache', 'screenshot-player.json'), 'utf8'));
@@ -279,6 +294,11 @@ export function createAdminMiddleware({
 
   function feedHermesLiveSlide() {
     try {
+      // Real-time Weather Desk ticks own the air mic — do not loop old slide narration.
+      if (isWeatherDeskSpeakPrimary()) {
+        console.info('[Hermes Live Broadcast] skip slide narrate — Weather Desk speak-on-tick is primary');
+        return;
+      }
       const playlist = readScreenshotPlaylist();
       if (!playlist.length || !hermesLiveGemini?.isActive?.()) return;
       const item = playlist[hermesLiveSlideIndex % playlist.length];
@@ -307,6 +327,12 @@ export function createAdminMiddleware({
   }
 
   function startHermesLiveSlideshow() {
+    // Prefer real-time desk-tick speak over continuous slideshow narration loop.
+    if (isWeatherDeskSpeakPrimary()) {
+      stopHermesLiveSlideshow();
+      console.info('[Hermes Live Broadcast] slideshow auto-narrate paused (Weather Desk speak-on-tick primary)');
+      return;
+    }
     stopHermesLiveSlideshow();
     hermesLiveSlideIndex = 0;
     // Wait briefly for Gemini setupComplete, then feed; then every 8s
@@ -315,6 +341,33 @@ export function createAdminMiddleware({
       try { feedHermesLiveSlide(); } catch {}
     }, 2500);
     hermesLiveSlideTimer = setInterval(() => { try { feedHermesLiveSlide(); } catch {} }, 8000);
+  }
+
+  function startHermesLiveSession() {
+    if (!hermesLiveSecret.publicStatus().present) {
+      const error = new Error('Gemini API key required before starting Hermes Live Broadcast');
+      error.status = 400;
+      error.kind = 'missing-key';
+      throw error;
+    }
+    hermesLiveSession.active = true;
+    hermesLiveSession.updatedAt = new Date().toISOString();
+    hermesLiveSession.lastAction = 'start';
+    hermesLiveLastError = '';
+    hermesLiveTranscript = '';
+    const g = hermesLiveGemini.start();
+    try { startHermesLiveSlideshow(); } catch {}
+    console.info('[Hermes Live Broadcast] Gemini Live connecting', g?.model || '');
+    return {
+      ...hermesLiveSecret.publicStatus(),
+      session: { ...hermesLiveSession },
+      state: g?.phase || 'connecting',
+      model: g?.model || '',
+      transcript: hermesLiveTranscript,
+      lastError: hermesLiveLastError || g?.lastError || '',
+      gemini: hermesLiveGemini.getStatus?.() || g,
+      active: true,
+    };
   }
 
   function stopHermesLiveSession() {
@@ -333,21 +386,34 @@ export function createAdminMiddleware({
     };
   }
 
-  /** Homepage default: arm Live when a Gemini key is present (no ADMIN click). */
+  /** Homepage OFF by default — repair only; never cold-start from boot/status/audio. */
   function ensureHermesLiveHomeDefault(reason = 'boot', { force = false } = {}) {
     try {
+      const g0 = hermesLiveGemini.getStatus?.() || {};
+      if (g0.fatalStop && !force) {
+        hermesLiveLastError = g0.lastError || hermesLiveLastError || 'Gemini Live billing/credits error';
+        return { ok: false, reason: 'fatal-billing', phase: g0.phase || 'fatal-billing', lastError: hermesLiveLastError };
+      }
       if (!hermesLiveSecret.publicStatus().present) return { ok: false, reason: 'missing-key' };
       // Honor explicit ADMIN/home STOP until START or process restart.
       if (hermesLiveSession.lastAction === 'stop') {
         return { ok: false, reason: 'operator-stopped' };
+      }
+      // GEV_HERMES_LIVE_HOME_OFF_DEFAULT_V1: Caption Reader stays OFF on reload.
+      // Do not arm a cold (inactive) session from homepage polls/boot/SSE.
+      // Silence-watchdog may pass force while session is already active (caller gates).
+      if (!hermesLiveSession.active && !force) {
+        return { ok: false, reason: 'home-off-default' };
       }
       // GEV_HERMES_LIVE_SILENCE_WATCHDOG_V1: only isLive() counts as already-live.
       // Prior fallback (setupDone + turn-complete) skipped ensure/slideshow while WS
       // was hung open with no PCM — homepage stayed silent until ADMIN START.
       const alreadyLive = Boolean(!force && hermesLiveGemini?.isLive?.());
       if (alreadyLive) {
-        // Keep slideshow armed even when WS already looks healthy.
-        if (!hermesLiveSlideTimer) {
+        // Keep slideshow armed only when Weather Desk is NOT the primary air chain.
+        if (isWeatherDeskSpeakPrimary()) {
+          try { stopHermesLiveSlideshow(); } catch { /* ignore */ }
+        } else if (!hermesLiveSlideTimer) {
           try { startHermesLiveSlideshow(); } catch { /* ignore */ }
         }
         return { ok: true, already: true, reason, live: true };
@@ -359,7 +425,11 @@ export function createAdminMiddleware({
       const g = hermesLiveGemini.ensureLive
         ? hermesLiveGemini.ensureLive(reason, { force })
         : hermesLiveGemini.start();
-      try { startHermesLiveSlideshow(); } catch { /* ignore */ }
+      if (isWeatherDeskSpeakPrimary()) {
+        try { stopHermesLiveSlideshow(); } catch { /* ignore */ }
+      } else {
+        try { startHermesLiveSlideshow(); } catch { /* ignore */ }
+      }
       console.info('[Hermes Live Broadcast] homepage default ensure', reason, force ? 'force' : '', g?.model || '', g?.phase || '');
       return { ok: true, reason, model: g?.model || '', phase: g?.phase || '', live: Boolean(g?.live), force };
     } catch (error) {
@@ -373,6 +443,8 @@ export function createAdminMiddleware({
       if (!hermesLiveSession.active) return;
       if (hermesLiveSession.lastAction === 'stop') return;
       if (!hermesLiveSecret.publicStatus().present) return;
+      const gWatch = hermesLiveGemini.getStatus?.() || {};
+      if (gWatch.fatalStop) return;
       const since = hermesLiveGemini?.msSincePcm?.() ?? (hermesLiveLastPcmAt ? Date.now() - hermesLiveLastPcmAt : null);
       // No PCM yet since connect: give setup + first narration up to 35s.
       const limit = since == null ? 35000 : HERMES_LIVE_SILENCE_MS;
@@ -387,54 +459,83 @@ export function createAdminMiddleware({
     }
   }
 
-  // Defer so secret file / playlist are ready after Vite middleware mounts.
-  setTimeout(() => { try { ensureHermesLiveHomeDefault('boot'); } catch { /* ignore */ } }, 1800);
+  // GEV_HERMES_LIVE_HOME_OFF_DEFAULT_V1: do NOT auto-arm Live on boot.
+  // Operator must press START (left-nav Caption Reader / ADMIN).
+  // setTimeout(() => { try { ensureHermesLiveHomeDefault('boot'); } catch { /* ignore */ } }, 1800);
+
+  // GEV_WEATHER_CHANNEL_BOOT_ARM_HERMES_V1: after Vite restart, Watcher state may
+  // already be ON with speakOnTick — re-arm Hermes Live so home can hear again.
+  setTimeout(() => {
+    try {
+      if (!isWeatherDeskSpeakPrimary()) return;
+      if (hermesLiveSession.lastAction === 'stop') return;
+      if (hermesLiveSession.active && hermesLiveGemini.isLive?.()) return;
+      console.info('[Cloud Computer AI Weather Channel] boot-arm Hermes Live (speakOnTick already on)');
+      startHermesLiveSession();
+    } catch (error) {
+      console.warn('[Cloud Computer AI Weather Channel] boot-arm Hermes failed:', error?.message || error);
+    }
+  }, 2500);
+
   if (!hermesLiveSilenceTimer) {
     hermesLiveSilenceTimer = setInterval(() => { try { tickHermesLiveSilenceWatchdog(); } catch { /* ignore */ } }, 5000);
   }
 
-  // C3: CCAI Weather Desk → Hermes Live speak (after fresh desk JSON on tick)
+  // C3: Weather Desk → Hermes Live speak (fresh hermesScript per caption tick = REAL-TIME audio)
   ccaiWeatherDesk.setSpeakHermes(async (desk) => {
-    const script = String(desk?.hermesScript || desk?.ticker || desk?.headline || '').trim();
+    const expandBrand = (s) => String(s || '')
+      .replace(/\bCCAI\b/gi, 'Cloud Computer AI.com')
+      .replace(/\bCCIA\b/gi, 'Cloud Computer AI.com')
+      .replace(/C\.C\.A\.I\.?/gi, 'Cloud Computer AI.com');
+    const script = expandBrand(String(desk?.hermesScript || desk?.ticker || desk?.headline || ''))
+      .replace(/\bcity\s*[123]\b/gi, 'the region')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (!script) return { ok: false, error: 'empty hermesScript' };
     if (!hermesLiveSecret.publicStatus().present) {
       return { ok: false, error: 'Gemini API key missing — set key in Hermes Live Broadcast' };
     }
+    // GEV_HERMES_LIVE_HOME_OFF_DEFAULT_V1: honor explicit STOP.
+    // Weather Channel (Watcher + speakOnTick) owns voice: arm Hermes if session went cold
+    // after a Vite restart so desk ticks are not stuck on hermes-live-off-default.
+    if (hermesLiveSession.lastAction === 'stop') {
+      return { ok: false, skipped: true, error: 'hermes-live-off-default' };
+    }
     try {
-      hermesLiveSession.active = true;
-      if (hermesLiveSession.lastAction === 'stop') {
-        hermesLiveSession.lastAction = 'auto-ccai-desk-tick';
-      } else if (!hermesLiveSession.lastAction) {
-        hermesLiveSession.lastAction = 'auto-ccai-desk-tick';
+      if (!hermesLiveSession.active) {
+        if (isWeatherDeskSpeakPrimary()) {
+          try { startHermesLiveSession(); }
+          catch (armErr) {
+            return { ok: false, error: String(armErr?.message || armErr || 'hermes-arm-failed') };
+          }
+        } else {
+          return { ok: false, skipped: true, error: 'hermes-live-off-default' };
+        }
       }
       hermesLiveSession.updatedAt = new Date().toISOString();
+      // Desk-tick speak is the air chain: ensure Live WS, but PAUSE slideshow auto-narrate loop.
+      try { stopHermesLiveSlideshow(); } catch { /* ignore */ }
       if (!hermesLiveGemini.isLive?.()) {
         if (hermesLiveGemini.ensureLive) hermesLiveGemini.ensureLive('ccai-desk-tick', { force: false });
         else hermesLiveGemini.start();
-        try { startHermesLiveSlideshow(); } catch { /* ignore */ }
-      } else if (!hermesLiveSlideTimer) {
-        try { startHermesLiveSlideshow(); } catch { /* ignore */ }
       }
     } catch (error) {
       return { ok: false, error: String(error?.message || error) };
     }
     try {
-      const tickerLine = String(desk?.ticker || desk?.headline || script).slice(0, 280);
+      const tickerLine = expandBrand(String(desk?.ticker || desk?.headline || script)).slice(0, 280);
       if (tickerLine) hermesLiveTranscript = tickerLine;
     } catch { /* ignore */ }
 
     const speak = () => {
       if (typeof hermesLiveGemini.speakScript === 'function') {
         return hermesLiveGemini.speakScript(script, {
-          headline: desk?.headline || '',
-          place: desk?.place || '',
-          label: 'CCAI Weather Desk',
+          headline: expandBrand(desk?.headline || ''),
+          place: expandBrand(desk?.place || ''),
+          label: 'Cloud Computer AI.com Weather Desk',
         });
       }
-      return hermesLiveGemini.sendClientContent(
-        `CCAI Weather Desk on-air script. Speak ONLY these sentences for viewers, verbatim. No preamble:\n${script}`,
-        true,
-      ) ? 'sent' : false;
+      return hermesLiveGemini.sendClientContent(script, true) ? 'sent' : false;
     };
 
     const creditRe = /429|RESOURCE_EXHAUSTED|quota|credit|Billing|RESOURCE/i;
@@ -442,7 +543,7 @@ export function createAdminMiddleware({
     if (result === 'sent' || result === true) {
       const err = hermesLiveLastError || hermesLiveGemini.getStatus?.()?.lastError || '';
       if (creditRe.test(err)) return { ok: false, error: err, result: 'sent' };
-      console.info('[CCAI Weather Desk] Hermes speak sent', (desk?.headline || '').slice(0, 80));
+      console.info('[Cloud Computer AI Weather Desk] Hermes speak sent', (desk?.headline || '').slice(0, 80));
       return { ok: true, queued: false, result: 'sent' };
     }
     if (result === 'queued') {
@@ -454,12 +555,9 @@ export function createAdminMiddleware({
         if (hermesLiveGemini.isLive?.()) {
           const again = speak();
           if (again === 'queued') {
-            hermesLiveGemini.sendClientContent(
-              `CCAI Weather Desk on-air script. Speak ONLY these sentences for viewers, verbatim:\n${script}`,
-              true,
-            );
+            hermesLiveGemini.sendClientContent(script, true);
           }
-          console.info('[CCAI Weather Desk] Hermes speak flushed after queue', (desk?.headline || '').slice(0, 80));
+          console.info('[Cloud Computer AI Weather Desk] Hermes speak flushed after queue', (desk?.headline || '').slice(0, 80));
           return { ok: true, queued: false, result: 'sent' };
         }
       }
@@ -731,7 +829,8 @@ export function createAdminMiddleware({
         const session = hermesLiveSession;
         const publicSession = () => ({ ...session });
         if (segments.length === 1) {
-          try { ensureHermesLiveHomeDefault('status-get'); } catch { /* ignore */ }
+          // OFF default: status poll must not auto-start Caption Reader.
+          // try { ensureHermesLiveHomeDefault('status-get'); } catch { /* ignore */ }
           const g = hermesLiveGemini.getStatus();
           sendJson(res, 200, {
             ...hermesLiveSecret.publicStatus(),
@@ -749,7 +848,8 @@ export function createAdminMiddleware({
           return;
         }
         if (segments.length === 2 && second === 'audio') {
-          try { ensureHermesLiveHomeDefault('audio-sse'); } catch { /* ignore */ }
+          // OFF default: opening PCM SSE must not auto-start Caption Reader.
+          // try { ensureHermesLiveHomeDefault('audio-sse'); } catch { /* ignore */ }
           res.writeHead(200, {
             'Content-Type': 'text/event-stream',
             'Cache-Control': 'no-cache',
@@ -782,9 +882,28 @@ export function createAdminMiddleware({
         }
       }
 
-      // The homepage exposes STOP to every viewer. The custom request header
-      // above prevents cross-origin form posts, while this narrow stop-only
-      // route deliberately does not require an ADMIN session.
+      // Homepage Start/Stop: same CSRF header gate as other mutating admin
+      // routes, but no ADMIN session — mirrors auto-start on status/audio GET.
+      // Without this, left-nav START 401s while STOP (public) returns 200.
+      if (
+        first === 'hermes-live-broadcast'
+        && segments.length === 2
+        && second === 'start'
+        && req.method === 'POST'
+      ) {
+        try {
+          await readJsonBody(req).catch(() => ({}));
+          sendJson(res, 200, startHermesLiveSession());
+        } catch (error) {
+          sendJson(res, error.status || 500, {
+            error: {
+              kind: error.kind || 'start',
+              message: error.message || 'Could not start Hermes Live Broadcast',
+            },
+          });
+        }
+        return;
+      }
       if (
         first === 'hermes-live-broadcast'
         && segments.length === 2
@@ -792,6 +911,153 @@ export function createAdminMiddleware({
         && req.method === 'POST'
       ) {
         sendJson(res, 200, stopHermesLiveSession());
+        return;
+      }
+
+      // Brand / speak test — CSRF header only (same class as home START), no ADMIN session.
+      if (
+        first === 'hermes-live-broadcast'
+        && segments.length === 2
+        && second === 'speak'
+        && req.method === 'POST'
+      ) {
+        try {
+          const body = await readJsonBody(req).catch(() => ({}));
+          const expandBrand = (s) => String(s || '')
+            .replace(/\bCCAI\b/gi, 'Cloud Computer AI.com')
+            .replace(/\bCCIA\b/gi, 'Cloud Computer AI.com')
+            .replace(/C\.C\.A\.I\.?/gi, 'Cloud Computer AI.com');
+          const raw = String(body?.script || body?.text || '').trim();
+          const script = expandBrand(raw || 'Hermes with Cloud Computer AI.com. Short on-air brand check.');
+          if (!hermesLiveSecret.publicStatus().present) {
+            sendJson(res, 400, { error: { kind: 'missing-key', message: 'Gemini API key missing' } });
+            return;
+          }
+          hermesLiveSession.active = true;
+          hermesLiveSession.lastAction = 'admin-speak-test';
+          hermesLiveSession.updatedAt = new Date().toISOString();
+          try { stopHermesLiveSlideshow(); } catch { /* ignore */ }
+          if (!hermesLiveGemini.isLive?.()) {
+            if (hermesLiveGemini.ensureLive) hermesLiveGemini.ensureLive('admin-speak', { force: false });
+            else hermesLiveGemini.start();
+          }
+          const result = hermesLiveGemini.speakScript
+            ? hermesLiveGemini.speakScript(script, {
+                headline: expandBrand(body?.headline || 'Brand check'),
+                place: expandBrand(body?.place || ''),
+                label: 'Cloud Computer AI.com Weather Desk',
+              })
+            : false;
+          hermesLiveTranscript = script.slice(0, 280);
+          sendJson(res, 200, {
+            ok: Boolean(result),
+            result,
+            script,
+            containsFullBrand: /Cloud Computer AI\.com/i.test(script),
+            containsAbbrev: /\bCCAI\b|\bCCIA\b|C\.C\.A\.I/i.test(script),
+            gemini: hermesLiveGemini.getStatus?.() || {},
+          });
+        } catch (error) {
+          sendJson(res, 500, { error: { kind: 'speak', message: error?.message || String(error) } });
+        }
+        return;
+      }
+
+      // Homepage Gemini Video + Captions Watcher Start/Stop/Status:
+      // CSRF header only (same class as hermes-live-broadcast home START),
+      // no ADMIN session — left-nav must work for anonymous homepage visitors.
+      // Full desk configure stays behind the operator gate at ccai-weather-desk.
+      if (first === 'ccai-watcher' && (req.method === 'GET' || req.method === 'HEAD') && segments.length === 1) {
+        sendJson(res, 200, ccaiWeatherDesk.getStatus());
+        return;
+      }
+      if (
+        first === 'ccai-watcher'
+        && segments.length === 2
+        && second === 'status'
+        && (req.method === 'GET' || req.method === 'HEAD')
+      ) {
+        sendJson(res, 200, ccaiWeatherDesk.getStatus());
+        return;
+      }
+      if (
+        first === 'ccai-watcher'
+        && segments.length === 2
+        && second === 'start'
+        && req.method === 'POST'
+      ) {
+        try {
+          await readJsonBody(req).catch(() => ({}));
+          // Master weather-channel START: Watcher hybrid + speakOnTick + Hermes Live speech.
+          // Caption Reader row is optional; this one switch owns watching AND on-air audio.
+          const desk = ccaiWeatherDesk.configure({
+            watcherV1Enabled: true,
+            ingestMode: 'hybrid',
+            enabled: true,
+            speakOnTick: true,
+          });
+          let hermes = null;
+          try {
+            hermes = startHermesLiveSession();
+          } catch (hermesErr) {
+            console.warn('[ccai-watcher/start] Hermes Live start failed:', hermesErr?.message || hermesErr);
+            hermes = {
+              error: {
+                kind: hermesErr?.kind || 'hermes-start',
+                message: hermesErr?.message || String(hermesErr),
+              },
+            };
+          }
+          sendJson(res, 200, {
+            ...desk,
+            weatherChannel: true,
+            hermesLive: hermes,
+          });
+        } catch (error) {
+          sendJson(res, error.status || 500, {
+            error: {
+              kind: error.kind || 'start',
+              message: error.message || 'Could not start Cloud Computer AI.com weather channel',
+            },
+          });
+        }
+        return;
+      }
+      if (
+        first === 'ccai-watcher'
+        && segments.length === 2
+        && second === 'stop'
+        && req.method === 'POST'
+      ) {
+        try {
+          await readJsonBody(req).catch(() => ({}));
+          // Master weather-channel STOP: disarm Watcher + mute desk speak + stop Hermes Live.
+          // Overnight STOP: fully disarm Watcher + desk Gemini ticks (not just speak).
+          const desk = ccaiWeatherDesk.configure({
+            watcherV1Enabled: false,
+            speakOnTick: false,
+            enabled: false,
+          });
+          let hermes = null;
+          try {
+            hermes = stopHermesLiveSession();
+          } catch (hermesErr) {
+            console.warn('[ccai-watcher/stop] Hermes Live stop failed:', hermesErr?.message || hermesErr);
+            hermes = { error: { message: hermesErr?.message || String(hermesErr) } };
+          }
+          sendJson(res, 200, {
+            ...desk,
+            weatherChannel: false,
+            hermesLive: hermes,
+          });
+        } catch (error) {
+          sendJson(res, error.status || 500, {
+            error: {
+              kind: error.kind || 'stop',
+              message: error.message || 'Could not stop Cloud Computer AI.com weather channel',
+            },
+          });
+        }
         return;
       }
 
@@ -1161,6 +1427,34 @@ export function createAdminMiddleware({
         sendJson(res,405,{error:{kind:'method',message:'Use GET or POST'}}); return;
       }
 
+      if (first === 'screenshot-player-archive') {
+        if (segments.length === 1 && (req.method === 'GET' || req.method === 'HEAD')) {
+          const archive = readScreenshotPlayerArchive();
+          sendJson(res, 200, {
+            count: archive.items.length,
+            items: archive.items,
+          });
+          return;
+        }
+        if (segments.length === 2 && req.method === 'DELETE') {
+          const id = decodeURIComponent(second || '');
+          const removed = deleteScreenshotPlayerArchiveItem(id);
+          if (!removed) {
+            sendJson(res, 404, { error: { kind: 'not-found', message: 'Archive slide not found' } });
+            return;
+          }
+          const archive = readScreenshotPlayerArchive();
+          sendJson(res, 200, {
+            removed: removed.id,
+            count: archive.items.length,
+            items: archive.items,
+          });
+          return;
+        }
+        sendJson(res, 405, { error: { kind: 'method', message: 'Use GET or DELETE /:id' } });
+        return;
+      }
+
       if (first === 'ccai-weather-desk') {
         if (segments.length === 1 && (req.method === 'GET' || req.method === 'HEAD')) {
           sendJson(res, 200, ccaiWeatherDesk.getStatus());
@@ -1178,6 +1472,27 @@ export function createAdminMiddleware({
             }
             if (Object.prototype.hasOwnProperty.call(body || {}, 'speakOnTick')) {
               patch.speakOnTick = body.speakOnTick;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'watcherV1Enabled')) {
+              patch.watcherV1Enabled = body.watcherV1Enabled;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'ingestMode')) {
+              patch.ingestMode = body.ingestMode;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'chunkDurationSec')) {
+              patch.chunkDurationSec = body.chunkDurationSec;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'chunkOverlapSec')) {
+              patch.chunkOverlapSec = body.chunkOverlapSec;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'deleteRemoteFilesImmediately')) {
+              patch.deleteRemoteFilesImmediately = body.deleteRemoteFilesImmediately;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'youtubeUriFallback')) {
+              patch.youtubeUriFallback = body.youtubeUriFallback;
+            }
+            if (Object.prototype.hasOwnProperty.call(body || {}, 'watcherModelId')) {
+              patch.watcherModelId = body.watcherModelId;
             }
             sendJson(res, 200, ccaiWeatherDesk.configure(patch));
           } catch (error) {
@@ -1238,26 +1553,17 @@ export function createAdminMiddleware({
           return;
         }
         if (segments.length === 2 && second === 'start' && req.method === 'POST') {
-          if (!hermesLiveSecret.publicStatus().present) {
-            sendJson(res, 400, { error: { kind: 'missing-key', message: 'Gemini API key required before starting Hermes Live Broadcast' } });
-            return;
+          try {
+            await readJsonBody(req).catch(() => ({}));
+            sendJson(res, 200, startHermesLiveSession());
+          } catch (error) {
+            sendJson(res, error.status || 500, {
+              error: {
+                kind: error.kind || 'start',
+                message: error.message || 'Could not start Hermes Live Broadcast',
+              },
+            });
           }
-          session.active = true;
-          session.updatedAt = new Date().toISOString();
-          session.lastAction = 'start';
-          hermesLiveLastError = '';
-          hermesLiveTranscript = '';
-          const g = hermesLiveGemini.start();
-          try { startHermesLiveSlideshow(); } catch {}
-          console.info('[Hermes Live Broadcast] Gemini Live connecting', g?.model || '');
-          sendJson(res, 200, {
-            ...hermesLiveSecret.publicStatus(),
-            session: publicSession(),
-            state: g?.phase || 'connecting',
-            model: g?.model || '',
-            transcript: hermesLiveTranscript,
-            lastError: hermesLiveLastError || g?.lastError || '',
-          });
           return;
         }
         if (segments.length === 2 && second === 'stop' && req.method === 'POST') {

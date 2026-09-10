@@ -9,6 +9,10 @@
  * Stored image URLs are also served from /screenshot-player/:filename so
  * runtime uploads work in both Vite development and production preview.
  *
+ * ADMIN slide archive (never auto-trimmed with the live window):
+ *   .gev-cache/screenshot-player-archive.json
+ *   public/screenshot-player-archive/  (+ /screenshot-player-archive/:filename)
+ *
  * @module screenshotPlayerServer
  */
 
@@ -18,6 +22,9 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 export const SCREENSHOT_PLAYER_PREFIX = '/api/screenshot-player';
 export const SCREENSHOT_PLAYER_PUBLIC_PREFIX = '/screenshot-player/';
+export const SCREENSHOT_PLAYER_ARCHIVE_PUBLIC_PREFIX = '/screenshot-player-archive/';
+export const SCREENSHOT_PLAYER_ARCHIVE_DIR = path.join('public', 'screenshot-player-archive');
+export const SCREENSHOT_PLAYER_ARCHIVE_STATE_FILE = path.join('.gev-cache', 'screenshot-player-archive.json');
 export const SCREENSHOT_PLAYER_MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const SCREENSHOT_PLAYER_MAX_BODY_BYTES = SCREENSHOT_PLAYER_MAX_FILE_BYTES + (256 * 1024);
 export const SCREENSHOT_PLAYER_DEFAULT_SECONDS = 8;
@@ -26,6 +33,8 @@ export const SCREENSHOT_PLAYER_MAX_SECONDS = 120;
 
 const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const IMAGE_URL_PATTERN = /^\/screenshot-player\/([a-f0-9-]{36})\.(png|jpe?g)$/i;
+const ARCHIVE_IMAGE_URL_PATTERN = /^\/screenshot-player-archive\/([a-f0-9-]{36})\.(png|jpe?g)$/i;
+const ANY_SHOT_URL_PATTERN = /^\/screenshot-player(?:-archive)?\/([a-f0-9-]{36})\.(png|jpe?g)$/i;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
 
@@ -200,9 +209,193 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
+
+function parseShotFilename(url) {
+  const match = ANY_SHOT_URL_PATTERN.exec(boundedText(url, 240));
+  if (!match) return null;
+  return {
+    id: match[1].toLowerCase(),
+    extension: match[2].toLowerCase() === 'jpeg' ? 'jpg' : match[2].toLowerCase(),
+    filename: `${match[1].toLowerCase()}.${match[2].toLowerCase() === 'jpeg' ? 'jpg' : match[2].toLowerCase()}`,
+  };
+}
+
+export function normalizeArchiveItem(raw) {
+  const id = boundedText(raw?.id, 80).toLowerCase();
+  if (!UUID_PATTERN.test(id)) return null;
+  let url = boundedText(raw?.url, 240);
+  const parsed = parseShotFilename(url);
+  // Prefer archive URL; rewrite on-air URL to archive path when needed.
+  if (parsed && parsed.id === id) {
+    url = `${SCREENSHOT_PLAYER_ARCHIVE_PUBLIC_PREFIX}${parsed.filename}`;
+  } else if (UUID_PATTERN.test(id) && /\.(png|jpe?g)$/i.test(url)) {
+    const ext = (/\.(png|jpe?g)$/i.exec(url)?.[1] || 'jpg').toLowerCase().replace('jpeg', 'jpg');
+    url = `${SCREENSHOT_PLAYER_ARCHIVE_PUBLIC_PREFIX}${id}.${ext}`;
+  } else {
+    return null;
+  }
+  const source = boundedText(raw?.source, 40).toLowerCase() || 'upload';
+  const item = {
+    id,
+    title: boundedText(raw?.title) || 'Screenshot',
+    url,
+    uploadedAt: boundedText(raw?.uploadedAt, 40) || new Date(0).toISOString(),
+    archivedAt: boundedText(raw?.archivedAt, 40) || new Date(0).toISOString(),
+    source: source || 'upload',
+  };
+  const fp = boundedText(raw?.captionFingerprint, 120);
+  if (fp) item.captionFingerprint = fp;
+  return item;
+}
+
+export function normalizeScreenshotPlayerArchiveState(raw) {
+  const items = Array.isArray(raw?.items)
+    ? raw.items.map(normalizeArchiveItem).filter(Boolean)
+    : Array.isArray(raw?.playlist)
+      ? raw.playlist.map(normalizeArchiveItem).filter(Boolean)
+      : [];
+  // Newest first by archivedAt then uploadedAt.
+  items.sort((a, b) => String(b.archivedAt || b.uploadedAt).localeCompare(String(a.archivedAt || a.uploadedAt)));
+  return { items };
+}
+
+/**
+ * Copy an on-air (or already-archived) playlist item into the ADMIN archive.
+ * Copies the image file — never only moves — so the live deck can keep its copy until trim.
+ *
+ * @param {object} item Playlist-shaped item `{ id, title, url, uploadedAt, ... }`
+ * @param {object} [options]
+ * @returns {object|null} Normalized archive item, or null when skipped/invalid
+ */
+export function archivePlaylistItem(item, {
+  sourceDir = path.join(process.cwd(), 'public', 'screenshot-player'),
+  archiveDir = path.join(process.cwd(), SCREENSHOT_PLAYER_ARCHIVE_DIR),
+  archiveStateFile = path.join(process.cwd(), SCREENSHOT_PLAYER_ARCHIVE_STATE_FILE),
+  fsImpl = fs,
+  now = () => new Date(),
+  source = '',
+  captionFingerprint = '',
+} = {}) {
+  if (!item || typeof item !== 'object') return null;
+  const id = boundedText(item.id, 80).toLowerCase();
+  if (!UUID_PATTERN.test(id)) return null;
+  const parsed = parseShotFilename(item.url) || {
+    id,
+    extension: 'jpg',
+    filename: `${id}.jpg`,
+  };
+  if (parsed.id !== id) return null;
+
+  const srcName = path.basename(String(item.url || parsed.filename));
+  const srcCandidates = [
+    path.join(sourceDir, srcName),
+    path.join(archiveDir, srcName),
+    path.join(sourceDir, parsed.filename),
+    path.join(archiveDir, parsed.filename),
+  ];
+  let srcPath = '';
+  for (const candidate of srcCandidates) {
+    try {
+      if (fsImpl.existsSync(candidate)) {
+        srcPath = candidate;
+        break;
+      }
+    } catch { /* ignore */ }
+  }
+  if (!srcPath) return null;
+
+  const destName = parsed.filename;
+  const destPath = path.join(archiveDir, destName);
+  fsImpl.mkdirSync(archiveDir, { recursive: true });
+  try {
+    if (path.resolve(srcPath) !== path.resolve(destPath)) {
+      fsImpl.copyFileSync(srcPath, destPath);
+    }
+  } catch {
+    return null;
+  }
+
+  let state;
+  try {
+    state = normalizeScreenshotPlayerArchiveState(JSON.parse(fsImpl.readFileSync(archiveStateFile, 'utf8')));
+  } catch {
+    state = normalizeScreenshotPlayerArchiveState(null);
+  }
+  const existing = state.items.find((entry) => entry.id === id);
+  if (existing) {
+    // Already archived — keep first copy; refresh metadata lightly.
+    const refreshed = normalizeArchiveItem({
+      ...existing,
+      title: boundedText(item.title) || existing.title,
+      captionFingerprint: boundedText(captionFingerprint || item.captionFingerprint, 120) || existing.captionFingerprint,
+      source: boundedText(source || item.source, 40) || existing.source,
+    });
+    if (refreshed) {
+      state.items = [refreshed, ...state.items.filter((entry) => entry.id !== id)];
+      fsImpl.mkdirSync(path.dirname(archiveStateFile), { recursive: true });
+      const temp = `${archiveStateFile}.${process.pid}.tmp`;
+      fsImpl.writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+      fsImpl.renameSync(temp, archiveStateFile);
+      return refreshed;
+    }
+    return existing;
+  }
+
+  const archived = normalizeArchiveItem({
+    id,
+    title: item.title,
+    url: `${SCREENSHOT_PLAYER_ARCHIVE_PUBLIC_PREFIX}${destName}`,
+    uploadedAt: item.uploadedAt || now().toISOString(),
+    archivedAt: now().toISOString(),
+    captionFingerprint: captionFingerprint || item.captionFingerprint || '',
+    source: source || item.source || 'upload',
+  });
+  if (!archived) return null;
+  state.items = [archived, ...state.items];
+  fsImpl.mkdirSync(path.dirname(archiveStateFile), { recursive: true });
+  const temp = `${archiveStateFile}.${process.pid}.tmp`;
+  fsImpl.writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+  fsImpl.renameSync(temp, archiveStateFile);
+  return archived;
+}
+
+export function readScreenshotPlayerArchive({
+  archiveStateFile = path.join(process.cwd(), SCREENSHOT_PLAYER_ARCHIVE_STATE_FILE),
+  fsImpl = fs,
+} = {}) {
+  try {
+    return normalizeScreenshotPlayerArchiveState(JSON.parse(fsImpl.readFileSync(archiveStateFile, 'utf8')));
+  } catch {
+    return normalizeScreenshotPlayerArchiveState(null);
+  }
+}
+
+export function deleteScreenshotPlayerArchiveItem(id, {
+  archiveDir = path.join(process.cwd(), SCREENSHOT_PLAYER_ARCHIVE_DIR),
+  archiveStateFile = path.join(process.cwd(), SCREENSHOT_PLAYER_ARCHIVE_STATE_FILE),
+  fsImpl = fs,
+} = {}) {
+  const target = boundedText(id, 80).toLowerCase();
+  if (!UUID_PATTERN.test(target)) return null;
+  const state = readScreenshotPlayerArchive({ archiveStateFile, fsImpl });
+  const found = state.items.find((entry) => entry.id === target);
+  if (!found) return null;
+  const next = { items: state.items.filter((entry) => entry.id !== target) };
+  fsImpl.mkdirSync(path.dirname(archiveStateFile), { recursive: true });
+  const temp = `${archiveStateFile}.${process.pid}.tmp`;
+  fsImpl.writeFileSync(temp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+  fsImpl.renameSync(temp, archiveStateFile);
+  try {
+    fsImpl.unlinkSync(path.join(archiveDir, path.basename(found.url)));
+  } catch { /* ignore missing file */ }
+  return found;
+}
+
 export function createScreenshotPlayerServer({
   directory = path.join(process.cwd(), 'public', 'screenshot-player'),
   stateFile = path.join(process.cwd(), '.gev-cache', 'screenshot-player.json'),
+  archiveDirectory = path.join(process.cwd(), SCREENSHOT_PLAYER_ARCHIVE_DIR),
+  archiveStateFile = path.join(process.cwd(), SCREENSHOT_PLAYER_ARCHIVE_STATE_FILE),
   authorizeAdmin = () => null,
   readToken = () => process.env.SCREENSHOT_PLAYER_TOKEN || '',
   now = () => new Date(),
@@ -210,13 +403,29 @@ export function createScreenshotPlayerServer({
   fsImpl = fs,
 } = {}) {
   let cached = null;
+  let cachedMtimeMs = -1;
 
+  /**
+   * Weather Desk appendPlaylistItem writes screenshot-player.json directly.
+   * Re-read when file mtime changes so /api/screenshot-player serves the live
+   * on-air window (not a stale in-memory cache that blanks the home player).
+   */
   function readState() {
-    if (cached) return cached;
+    let mtimeMs = -1;
+    try {
+      mtimeMs = Number(fsImpl.statSync(stateFile).mtimeMs) || -1;
+    } catch {
+      mtimeMs = -1;
+    }
+    if (cached && mtimeMs >= 0 && mtimeMs === cachedMtimeMs) {
+      return cached;
+    }
     try {
       cached = normalizeScreenshotPlayerState(JSON.parse(fsImpl.readFileSync(stateFile, 'utf8')));
+      cachedMtimeMs = mtimeMs;
     } catch {
       cached = normalizeScreenshotPlayerState(null);
+      cachedMtimeMs = mtimeMs;
     }
     return cached;
   }
@@ -225,10 +434,22 @@ export function createScreenshotPlayerServer({
     cached = normalizeScreenshotPlayerState(next);
     fsImpl.mkdirSync(path.dirname(stateFile), { recursive: true });
     const temp = `${stateFile}.${process.pid}.tmp`;
-    fsImpl.writeFileSync(temp, `${JSON.stringify(cached, null, 2)}\n`, { mode: 0o600 });
+    fsImpl.writeFileSync(temp, `${JSON.stringify(cached, null, 2)}
+`, { mode: 0o600 });
     fsImpl.renameSync(temp, stateFile);
+    try {
+      cachedMtimeMs = Number(fsImpl.statSync(stateFile).mtimeMs) || Date.now();
+    } catch {
+      cachedMtimeMs = Date.now();
+    }
     return cached;
   }
+
+  function invalidateCache() {
+    cached = null;
+    cachedMtimeMs = -1;
+  }
+
 
   function snapshot() {
     const state = readState();
@@ -294,6 +515,16 @@ export function createScreenshotPlayerServer({
     try {
       const state = readState();
       writeState({ ...state, playlist: [...state.playlist, item] });
+      try {
+        archivePlaylistItem(item, {
+          sourceDir: directory,
+          archiveDir: archiveDirectory,
+          archiveStateFile,
+          fsImpl,
+          now,
+          source: 'upload',
+        });
+      } catch { /* archive must not fail the live upload */ }
     } catch (error) {
       try { fsImpl.unlinkSync(path.join(directory, filename)); } catch {}
       throw error;
@@ -303,26 +534,46 @@ export function createScreenshotPlayerServer({
 
   function serveImage(pathname, req, res, next) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-    const filename = decodeURIComponent(pathname.slice(SCREENSHOT_PLAYER_PUBLIC_PREFIX.length));
+    let root = directory;
+    let filename = '';
+    if (pathname.startsWith(SCREENSHOT_PLAYER_ARCHIVE_PUBLIC_PREFIX)) {
+      root = archiveDirectory;
+      filename = decodeURIComponent(pathname.slice(SCREENSHOT_PLAYER_ARCHIVE_PUBLIC_PREFIX.length));
+    } else if (pathname.startsWith(SCREENSHOT_PLAYER_PUBLIC_PREFIX)) {
+      filename = decodeURIComponent(pathname.slice(SCREENSHOT_PLAYER_PUBLIC_PREFIX.length));
+    } else {
+      return next();
+    }
     if (!/^[a-f0-9-]{36}\.(png|jpe?g)$/i.test(filename) || path.basename(filename) !== filename) {
       return next();
     }
     let data;
-    try {
-      data = fsImpl.readFileSync(path.join(directory, filename));
-    } catch {
-      return next();
+    const candidates = [path.join(root, filename)];
+    // Live playlist URLs must still resolve when the on-air file was trimmed/archived.
+    if (root === directory) {
+      candidates.push(path.join(archiveDirectory, filename));
     }
+    for (const candidate of candidates) {
+      try {
+        data = fsImpl.readFileSync(candidate);
+        break;
+      } catch { /* try next */ }
+    }
+    if (!data) return next();
     res.statusCode = 200;
     res.setHeader('content-type', /\.png$/i.test(filename) ? 'image/png' : 'image/jpeg');
     res.setHeader('content-length', data.length);
-    res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+    // Short cache so home player picks up fresh weather slides quickly.
+    res.setHeader('cache-control', 'public, max-age=60, must-revalidate');
     res.end(req.method === 'HEAD' ? undefined : data);
   }
 
   async function middleware(req, res, next) {
     const url = new URL(req.url || '/', 'http://localhost');
-    if (url.pathname.startsWith(SCREENSHOT_PLAYER_PUBLIC_PREFIX)) {
+    if (
+      url.pathname.startsWith(SCREENSHOT_PLAYER_PUBLIC_PREFIX)
+      || url.pathname.startsWith(SCREENSHOT_PLAYER_ARCHIVE_PUBLIC_PREFIX)
+    ) {
       return serveImage(url.pathname, req, res, next);
     }
     if (!url.pathname.startsWith(SCREENSHOT_PLAYER_PREFIX)) return next();
@@ -371,6 +622,16 @@ export function createScreenshotPlayerServer({
         if (!found) {
           return sendJson(res, 404, { error: { kind: 'not-found', message: 'Screenshot not found' } });
         }
+        try {
+          archivePlaylistItem(found, {
+            sourceDir: directory,
+            archiveDir: archiveDirectory,
+            archiveStateFile,
+            fsImpl,
+            now,
+            source: found.source || 'upload',
+          });
+        } catch { /* keep delete even if archive fails */ }
         writeState({ ...state, playlist: state.playlist.filter((item) => item.id !== id) });
         try { fsImpl.unlinkSync(path.join(directory, path.basename(found.url))); } catch {}
         return sendJson(res, 200, { removed: id, ...snapshot() });
@@ -392,5 +653,20 @@ export function createScreenshotPlayerServer({
     state: snapshot,
     readState,
     writeState,
+    invalidateCache,
+    archiveItem: (item, extra = {}) => archivePlaylistItem(item, {
+      sourceDir: directory,
+      archiveDir: archiveDirectory,
+      archiveStateFile,
+      fsImpl,
+      now,
+      ...extra,
+    }),
+    readArchive: () => readScreenshotPlayerArchive({ archiveStateFile, fsImpl }),
+    deleteArchiveItem: (id) => deleteScreenshotPlayerArchiveItem(id, {
+      archiveDir: archiveDirectory,
+      archiveStateFile,
+      fsImpl,
+    }),
   };
 }

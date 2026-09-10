@@ -8,6 +8,8 @@ import {
   SCREENSHOT_PLAYER_SIZES,
   SCREENSHOT_PLAYER_STORAGE_KEY,
   orderedScreenshotQueue,
+  newestScreenshotIndex,
+  SCREENSHOT_PLAYER_CURRENT_ONLY,
   readScreenshotMinimized,
   readScreenshotSize,
   writeScreenshotMinimized,
@@ -100,4 +102,16 @@ test('Screenshot Player provides separate Large and Fullscreen controls', () => 
   );
   assert.match(css, /#gev-screenshot-player\[data-size="lg"\]\s*\{[\s\S]*--gev-screenshot-player-lg/);
   assert.match(css, /#gev-screenshot-player\[data-size="fs"\]\s*\{/);
+});
+test('current-only air pins to newest and does not imply a rotating queue', () => {
+  assert.equal(SCREENSHOT_PLAYER_CURRENT_ONLY, true);
+  const playlist = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'e' }];
+  assert.equal(newestScreenshotIndex(playlist), 4);
+  assert.equal(newestScreenshotIndex([]), -1);
+  assert.equal(newestScreenshotIndex(null), -1);
+  // Source contract: scheduleSlides must bail in current-only (no carousel of live history).
+  const src = readFileSync(new URL('./screenshotPlayer.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(currentOnly\) return;/);
+  assert.match(src, /LIVE · CURRENT/);
+  assert.match(src, /newestScreenshotIndex\(playlist\)/);
 });

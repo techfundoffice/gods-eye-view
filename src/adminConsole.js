@@ -448,6 +448,11 @@ export function createAdminClient({ fetchImpl = globalThis.fetch } = {}) {
       body: { secondsPerImage },
     }),
     deleteScreenshot: (id) => screenshotRequest(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    screenshotPlayerArchive: () => request('/screenshot-player-archive'),
+    deleteScreenshotPlayerArchive: (id) => request(
+      `/screenshot-player-archive/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
     trendingCommentary: () => request('/youtube-trending'),
     saveTrendingCommentary: (body) => request('/youtube-trending', { method: 'POST', body }),
     refreshTrendingCommentary: () => request('/youtube-trending/refresh', { method: 'POST' }),

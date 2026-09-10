@@ -19654,7 +19654,8 @@ body.cockpit-mode #gev-screenshot-player-anchor,
 body.scene-playback-mode #gev-screenshot-player-anchor,
 body.recording-mode #gev-screenshot-player-anchor,
 body.ui-clean-view #gev-screenshot-player-anchor {
-  display: none !important;
+  /* was display:none — weather channel needs visible player */
+  display: flex !important;
 }
 
 
@@ -24079,3 +24080,423 @@ body.ui-clean-view #ccai-weather-desk-panel {
 #left-yt-chrome .left-yt-row-hermes-live.is-live {
   box-shadow: inset 0 0 0 1px rgba(80, 220, 140, 0.28);
 }
+
+/* === GEV_HERMES_LIVE_PIN_UNDER_ICONS_V1 ===
+   Pin Hermes Live Start/Stop under circular icon row (#top-center-actions),
+   above Ask YouTube. Outside #left-yt-chrome so max-height:4.85rem cannot clip it.
+   Also collapse dead black pad above the icon row (flush under tickers). */
+#left-panel-stack {
+  top: var(--gev-top-chrome-height, 4rem) !important;
+  padding-top: 0 !important;
+  margin-top: 0 !important;
+}
+#left-panel-stack > #top-center-actions {
+  order: -40 !important;
+  margin: 0 0 0.15rem !important;
+  padding: 0.1rem 0.25rem !important;
+  min-height: 0 !important;
+}
+#left-panel-stack > #left-hermes-live-row,
+#left-hermes-live-row.left-yt-row-hermes-live {
+  order: -35 !important;
+  position: relative !important;
+  inset: auto !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: auto !important;
+  margin: 0 0 0.25rem !important;
+  padding: 7px 8px !important;
+  box-sizing: border-box !important;
+  overflow: visible !important;
+  z-index: 10 !important;
+  pointer-events: auto !important;
+  border: 1px solid rgba(120, 220, 255, 0.55) !important;
+  border-radius: 8px !important;
+  background: rgba(0, 40, 70, 0.92) !important;
+  box-shadow: 0 0 0 1px rgba(0, 212, 255, 0.18), 0 2px 10px rgba(0, 0, 0, 0.45) !important;
+}
+#left-hermes-live-row .left-hermes-live-label,
+#left-panel-stack > #left-hermes-live-row .left-hermes-live-label {
+  flex: 1 1 100% !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.35px !important;
+  text-transform: none !important;
+  color: #e8f7ff !important;
+  font-family: var(--font-mono, ui-monospace, monospace) !important;
+  line-height: 1.25 !important;
+  white-space: normal !important;
+}
+#left-hermes-live-row .left-hermes-live-btn,
+#left-panel-stack > #left-hermes-live-row .left-hermes-live-btn {
+  min-width: 58px !important;
+  padding: 5px 10px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  color: #041018 !important;
+  background: #7af0ff !important;
+  border: 1px solid #b7fbff !important;
+  border-radius: 5px !important;
+}
+#left-hermes-live-row .left-hermes-live-btn.scene-btn-danger,
+#left-panel-stack > #left-hermes-live-row #left-hermes-live-stop {
+  color: #fff !important;
+  background: #c62828 !important;
+  border-color: #ff8a80 !important;
+}
+#left-hermes-live-row .left-hermes-live-btn:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+}
+#left-hermes-live-row .left-hermes-live-status,
+#left-panel-stack > #left-hermes-live-row .left-hermes-live-status {
+  margin-left: auto !important;
+  font-size: 9px !important;
+  letter-spacing: 0.5px !important;
+  font-family: var(--font-mono, ui-monospace, monospace) !important;
+  color: #d0ecff !important;
+  padding: 3px 7px !important;
+  border-radius: 4px !important;
+  background: rgba(8, 24, 40, 0.75) !important;
+  border: 1px solid rgba(120, 200, 255, 0.35) !important;
+  max-width: 88px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+#left-hermes-live-row .left-hermes-live-status[data-state="active"],
+#left-hermes-live-row.is-live .left-hermes-live-status {
+  color: #7dffb0 !important;
+  border-color: rgba(80, 220, 140, 0.55) !important;
+}
+#left-hermes-live-row .left-hermes-live-status.warn,
+#left-hermes-live-row .left-hermes-live-status[data-state="error"],
+#left-hermes-live-row .left-hermes-live-status[data-state="missing"] {
+  color: #ffb070 !important;
+  border-color: rgba(220, 140, 80, 0.55) !important;
+}
+#left-hermes-live-row.is-live {
+  box-shadow: inset 0 0 0 1px rgba(80, 220, 140, 0.35), 0 0 12px rgba(0, 212, 255, 0.25) !important;
+}
+#left-panel-stack > #left-yt-chrome,
+#left-panel-stack > nav.left-yt-chrome {
+  order: -30 !important;
+  margin-top: 0 !important;
+}
+#left-panel-stack > #left-nav-autoscroll-bar {
+  order: -20 !important;
+}
+
+/* === GEV_WATCHER_HOME_LEFTNAV_V1 === */
+#left-panel-stack > #left-watcher-row,
+#left-watcher-row.left-yt-row-watcher {
+  order: -36 !important;
+  position: relative !important;
+  inset: auto !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: auto !important;
+  margin: 0 0 0.25rem !important;
+  padding: 7px 8px !important;
+  box-sizing: border-box !important;
+  overflow: visible !important;
+  z-index: 10 !important;
+  pointer-events: auto !important;
+  border: 1px solid rgba(160, 200, 120, 0.55) !important;
+  border-radius: 8px !important;
+  background: rgba(20, 48, 28, 0.92) !important;
+  box-shadow: 0 0 0 1px rgba(120, 200, 90, 0.18), 0 2px 10px rgba(0, 0, 0, 0.45) !important;
+}
+#left-watcher-row .left-watcher-label,
+#left-panel-stack > #left-watcher-row .left-watcher-label {
+  flex: 1 1 100% !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.35px !important;
+  text-transform: none !important;
+  color: #eef8e8 !important;
+  font-family: var(--font-mono, ui-monospace, monospace) !important;
+  line-height: 1.25 !important;
+  white-space: normal !important;
+}
+#left-watcher-row .left-watcher-btn,
+#left-panel-stack > #left-watcher-row .left-watcher-btn {
+  min-width: 58px !important;
+  padding: 5px 10px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  color: #041018 !important;
+  background: #9dff7a !important;
+  border: 1px solid #c8ffb0 !important;
+  border-radius: 5px !important;
+}
+#left-watcher-row .left-watcher-btn.scene-btn-danger,
+#left-panel-stack > #left-watcher-row #left-watcher-stop {
+  color: #fff !important;
+  background: #c62828 !important;
+  border-color: #ff8a80 !important;
+}
+#left-watcher-row .left-watcher-btn:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+}
+#left-watcher-row .left-watcher-status,
+#left-panel-stack > #left-watcher-row .left-watcher-status {
+  margin-left: auto !important;
+  font-size: 9px !important;
+  letter-spacing: 0.5px !important;
+  font-family: var(--font-mono, ui-monospace, monospace) !important;
+  color: #d0ecff !important;
+  padding: 3px 7px !important;
+  border-radius: 4px !important;
+  background: rgba(8, 24, 40, 0.75) !important;
+  border: 1px solid rgba(120, 200, 255, 0.35) !important;
+  max-width: 88px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+#left-watcher-row .left-watcher-status[data-state="active"],
+#left-watcher-row.is-live .left-watcher-status {
+  color: #7dffb0 !important;
+  border-color: rgba(80, 220, 140, 0.55) !important;
+}
+#left-watcher-row .left-watcher-status.warn,
+#left-watcher-row .left-watcher-status[data-state="error"],
+#left-watcher-row .left-watcher-status[data-state="missing"] {
+  color: #ffb070 !important;
+  border-color: rgba(220, 140, 80, 0.55) !important;
+}
+#left-watcher-row.is-live {
+  box-shadow: inset 0 0 0 1px rgba(80, 220, 140, 0.35), 0 0 12px rgba(120, 200, 90, 0.25) !important;
+}
+/* === /GEV_WATCHER_HOME_LEFTNAV_V1 === */
+
+/* === /GEV_HERMES_LIVE_PIN_UNDER_ICONS_V1 === */
+
+/* === GEV_WORKSPACE_TOGGLE_RIGHT_PAD_V1 === */
+#hermes-agent-card > #hermes-box-workspace-toggle,
+#hermes-box-chat > #hermes-box-workspace-toggle,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-workspace-toggle,
+#hermes-box-workspace-toggle {
+  right: 0.85rem !important;
+  left: auto !important;
+  margin-right: 0 !important;
+  transform: translate(0, -50%) !important;
+}
+#hermes-box-workspace-toggle[aria-expanded="true"] {
+  transform: translate(0, -50%) !important;
+}
+#hermes-box-chat,
+#hermes-agent-card.youtube-hermes-card,
+#admin-stamp-stack #hermes-agent-card {
+  padding-right: 0.55rem !important;
+  box-sizing: border-box !important;
+}
+#hermes-box-workspace-drawer {
+  right: 0.55rem !important;
+  border-radius: 0.35rem 0 0 0.35rem !important;
+}
+/* === /GEV_WORKSPACE_TOGGLE_RIGHT_PAD_V1 === */
+
+/* === GEV_WORKSPACE_TOGGLE_IN_TOP_ACTIONS_V1 === */
+/* Workspace chevron lives in .hermes-box-top-actions after settings; kill edge absolute pin. */
+#hermes-agent-card > #hermes-box-workspace-toggle,
+#hermes-box-chat > #hermes-box-workspace-toggle,
+#admin-stamp-stack #youtube-comments-panel #hermes-box-workspace-toggle,
+#hermes-box-chat .hermes-box-top-actions #hermes-box-workspace-toggle,
+#hermes-box-workspace-toggle {
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  z-index: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 1.85rem !important;
+  height: 1.85rem !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0.45rem !important;
+  background: transparent !important;
+  color: rgba(232, 236, 244, 0.88) !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  line-height: 0 !important;
+}
+#hermes-box-chat .hermes-box-top-actions #hermes-box-workspace-toggle:hover,
+#hermes-box-workspace-toggle:hover {
+  color: #ffd24a !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: transparent !important;
+}
+#hermes-box-workspace-toggle[aria-expanded="true"] {
+  color: #00d4ff !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  transform: none !important;
+  border-color: transparent !important;
+}
+#hermes-box-workspace-toggle[aria-expanded="true"] .hermes-box-workspace-chevron {
+  transform: rotate(180deg) !important;
+}
+#hermes-box-workspace-toggle .hermes-box-workspace-chevron {
+  display: block !important;
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 auto !important;
+  flex: 0 0 auto !important;
+  pointer-events: none !important;
+  transition: transform 0.18s ease !important;
+}
+/* Do not force chat/card right pad for the old edge chevron */
+#hermes-box-chat,
+#hermes-agent-card.youtube-hermes-card,
+#admin-stamp-stack #hermes-agent-card {
+  padding-right: 0 !important;
+}
+#hermes-box-workspace-drawer {
+  right: 0 !important;
+  border-radius: 0 !important;
+}
+/* === /GEV_WORKSPACE_TOGGLE_IN_TOP_ACTIONS_V1 === */
+
+/* === GEV_WATCHER_RUNNING_BTN_V1 === */
+#left-watcher-row.is-live #left-watcher-start.is-running:disabled,
+#left-watcher-row #left-watcher-start.is-running:disabled {
+  opacity: 0.92 !important;
+  cursor: default !important;
+  color: #041018 !important;
+  background: #6bcf5a !important;
+  border-color: #9dff7a !important;
+  min-width: 72px !important;
+  letter-spacing: 0.3px !important;
+}
+#left-watcher-row.is-live #left-watcher-stop:not(:disabled) {
+  opacity: 1 !important;
+  box-shadow: 0 0 0 1px rgba(255, 138, 128, 0.45) !important;
+}
+/* === /GEV_WATCHER_RUNNING_BTN_V1 === */
+
+
+/* === GEV_WEATHER_CHANNEL_PLAYER_FORCE_VISIBLE_V3 === */
+/* One weather-channel stage: big centered slide, never a south chip. */
+html body #gev-screenshot-player-anchor,
+html body.cockpit-mode #gev-screenshot-player-anchor,
+html body.scene-playback-mode #gev-screenshot-player-anchor,
+html body.recording-mode #gev-screenshot-player-anchor,
+html body.ui-clean-view #gev-screenshot-player-anchor {
+  display: flex !important;
+  position: fixed !important;
+  left: 50% !important;
+  top: 48% !important;
+  bottom: auto !important;
+  right: auto !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(1180px, calc(100vw - 2.5rem)) !important;
+  max-width: calc(100vw - 2.5rem) !important;
+  height: auto !important;
+  z-index: 450 !important;
+  pointer-events: auto !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+}
+html body #gev-screenshot-player-anchor > #gev-screenshot-player,
+html body #gev-screenshot-player {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  background: rgba(4, 10, 18, 0.94) !important;
+  border: 1px solid rgba(120, 200, 255, 0.4) !important;
+  border-radius: 12px !important;
+  padding: 10px !important;
+  gap: 8px !important;
+}
+html body #gev-screenshot-player[data-minimized="true"] {
+  /* never allow minimized chip on weather channel */
+}
+html body #gev-screenshot-player .gev-home-video-frame {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  aspect-ratio: 16 / 9 !important;
+  min-height: min(58vh, 560px) !important;
+  max-height: min(68vh, 640px) !important;
+  height: auto !important;
+  overflow: hidden !important;
+  background: #050b14 !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  border-radius: 8px !important;
+}
+html body #gev-screenshot-player #gev-screenshot-player-mount,
+html body #gev-screenshot-player .gev-home-video-mount {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  display: block !important;
+  visibility: visible !important;
+  overflow: hidden !important;
+}
+html body #gev-screenshot-player .gev-screenshot-player-image {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  display: block !important;
+}
+html body #gev-screenshot-player .gev-screenshot-player-image.is-active {
+  opacity: 1 !important;
+  visibility: visible !important;
+  z-index: 2 !important;
+}
+html body #gev-screenshot-player .gev-screenshot-player-image:not(.is-active) {
+  opacity: 0 !important;
+}
+html body #gev-screenshot-player .gev-screenshot-player-ticker {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  width: 100% !important;
+}
+@media (max-width: 720px) {
+  html body #gev-screenshot-player-anchor {
+    width: calc(100vw - 1.2rem) !important;
+    max-width: none !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) !important;
+  }
+}
+/* === /GEV_WEATHER_CHANNEL_PLAYER_FORCE_VISIBLE_V3 === */
