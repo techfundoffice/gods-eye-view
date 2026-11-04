@@ -911,6 +911,12 @@ export function createAdminMiddleware({
         && second === 'stop'
         && req.method === 'POST'
       ) {
+        // Caption Reader STOP: end Live PCM and mute speakOnTick so desk ticks stay silent.
+        try {
+          ccaiWeatherDesk.configure({ speakOnTick: false });
+        } catch (muteErr) {
+          console.warn('[hermes-live-broadcast/stop] speakOnTick mute failed:', muteErr?.message || muteErr);
+        }
         sendJson(res, 200, stopHermesLiveSession());
         return;
       }

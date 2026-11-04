@@ -9,7 +9,8 @@
  *   POST /api/admin/ccai-watcher/start
  *   POST /api/admin/ccai-watcher/stop
  *
- * Auto-arms full channel on homepage load.
+ * Does NOT auto-start on homepage load — OFF stays OFF across reload.
+ * If already running server-side, only arms home PCM so audio can play.
  *
  * @module leftWatcherControl
  */
@@ -63,8 +64,15 @@ export function initLeftWatcherControl(doc = globalThis.document, options = {}) 
   const root = doc.getElementById('left-watcher-row');
   if (!root) return null;
 
+  // Singleton: avoid double handlers / racing auto-arm from fallback+success paths.
+  if (root.dataset.gevWatcherWired === '1') {
+    return root.__gevWatcherApi || null;
+  }
+  root.dataset.gevWatcherWired = '1';
+
   const win = options.windowRef || doc.defaultView || globalThis;
   const fetchImpl = options.fetchImpl || win.fetch?.bind?.(win) || globalThis.fetch;
+  // Default OFF on reload. autoArm only means "resume PCM if server already ON".
   const autoArm = options.autoArm !== false;
   const statusEl = doc.getElementById('left-watcher-status');
   const startBtn = doc.getElementById('left-watcher-start');
@@ -87,7 +95,9 @@ export function initLeftWatcherControl(doc = globalThis.document, options = {}) 
 
   let pollTimer = 0;
   let busy = false;
-  let autoArmAttempted = false;
+  let hydrateAttempted = false;
+  /** Bumped on every STOP so in-flight START / hydrate cannot re-light chrome. */
+  let stopEpoch = 0;
 
   function tip(text) {
     const t = String(text || '');
@@ -109,7 +119,6 @@ export function initLeftWatcherControl(doc = globalThis.document, options = {}) 
   function paint(value = {}) {
     const on = Boolean(value.watcherV1Enabled);
     const speaking = Boolean(value.speakOnTick);
-    const mode = String(value.ingestMode || (on ? 'hybrid' : 'captions'));
     const err = value.lastError || value.watcherLastError || value?.hermesLive?.error?.message || '';
     if (statusEl) {
       statusEl.textContent = on ? 'ON' : 'OFF';
@@ -119,16 +128,19 @@ export function initLeftWatcherControl(doc = globalThis.document, options = {}) 
     tip(on
       ? `ON · weather channel live · video+captions · speech ${speaking ? 'ON' : 'arming'}${err ? ` · ${err}` : ''}`
       : `OFF · press START for Cloud Computer AI.com weather channel (watch + speak)`);
-    // When live: RUNNING (not a grey dead START); STOP stays prominent.
+    // When live: RUNNING; STOP stays prominent. When off: clear lit chrome.
     startBtn.textContent = on ? 'RUNNING' : 'START';
     startBtn.setAttribute('aria-label', on
       ? `${LABEL} Running`
       : `${LABEL} Start weather channel`);
     startBtn.disabled = busy || on;
     stopBtn.disabled = busy || !on;
-    startBtn.setAttribute('aria-pressed', on ? 'false' : 'true');
-    stopBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    // aria-pressed tracks live channel (START pressed while running).
+    startBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    stopBtn.setAttribute('aria-pressed', 'false');
     startBtn.classList.toggle('is-running', on);
+    startBtn.classList.toggle('is-idle-ready', !on && !busy);
+    stopBtn.classList.toggle('is-stop-armed', on && !busy);
     root.dataset.state = on ? 'active' : 'idle';
     root.classList.toggle('is-live', on);
     return on;
@@ -178,18 +190,27 @@ export function initLeftWatcherControl(doc = globalThis.document, options = {}) 
   }
 
   async function onStart() {
+    const epoch = stopEpoch;
     await runBusy(async () => {
+      if (epoch !== stopEpoch) return;
       tip('Starting weather channel (watch + speak)…');
       if (statusEl) statusEl.textContent = '…';
       const value = await api(fetchImpl, '/ccai-watcher/start', {
         method: 'POST',
         body: {},
       });
+      if (epoch !== stopEpoch) {
+        // User hit STOP while start was in flight — re-assert stop.
+        disarmHomeAudio();
+        paint(await api(fetchImpl, '/ccai-watcher/stop', { method: 'POST', body: {} }));
+        return;
+      }
       paint(value);
       armHomeAudio();
-      // Brief poll so Hermes Live shows active / PCM path warms.
       for (let i = 0; i < 5; i += 1) {
+        if (epoch !== stopEpoch) return;
         await new Promise((r) => setTimeout(r, 900));
+        if (epoch !== stopEpoch) return;
         try {
           await hermesController.getStatus();
         } catch { /* ignore */ }
@@ -199,58 +220,65 @@ export function initLeftWatcherControl(doc = globalThis.document, options = {}) 
   }
 
   async function onStop() {
+    stopEpoch += 1;
+    const epoch = stopEpoch;
+    // Optimistic UI: clear lit START immediately so STOP never "lies".
+    disarmHomeAudio();
+    paint({
+      watcherV1Enabled: false,
+      speakOnTick: false,
+      ingestMode: 'hybrid',
+    });
     await runBusy(async () => {
       tip('Stopping weather channel…');
       if (statusEl) statusEl.textContent = '…';
-      disarmHomeAudio();
-      paint(await api(fetchImpl, '/ccai-watcher/stop', {
+      const value = await api(fetchImpl, '/ccai-watcher/stop', {
         method: 'POST',
         body: {},
-      }));
+      });
+      if (epoch !== stopEpoch) return;
+      paint(value);
+      try {
+        win.document?.getElementById('left-hermes-live-row')?.classList?.remove('is-live');
+      } catch { /* ignore */ }
     });
   }
 
-  /** Fresh home load: auto-start full weather channel (Watcher + Hermes speech). */
-  async function maybeAutoArm() {
-    if (!autoArm || autoArmAttempted) return;
-    autoArmAttempted = true;
+  /**
+   * Fresh home load: mirror server state only.
+   * NEVER call /start here — OFF must stay OFF across reload (user STOP persists).
+   * If server is already ON, arm home PCM so speech can play.
+   */
+  async function maybeHydrate() {
+    if (!autoArm || hydrateAttempted) return;
+    hydrateAttempted = true;
+    const epoch = stopEpoch;
     try {
       const status = await api(fetchImpl, '/ccai-watcher');
+      if (epoch !== stopEpoch) return;
       const on = Boolean(status.watcherV1Enabled);
-      const speaking = Boolean(status.speakOnTick);
       paint(status);
-      if (on && speaking) {
-        armHomeAudio();
-        return;
-      }
-      tip('Auto-starting weather channel…');
-      if (statusEl) statusEl.textContent = '…';
-      await runBusy(async () => {
-        const value = await api(fetchImpl, '/ccai-watcher/start', {
-          method: 'POST',
-          body: {},
-        });
-        paint(value);
-        armHomeAudio();
-      });
+      if (on) armHomeAudio();
     } catch {
-      /* runBusy/refresh paint errors */
+      /* refresh paints errors */
     }
   }
 
   startBtn.addEventListener('click', () => { void onStart(); });
   stopBtn.addEventListener('click', () => { void onStop(); });
 
-  void maybeAutoArm();
+  void maybeHydrate();
   pollTimer = win.setInterval?.(() => { void refresh(); }, STATUS_POLL_MS) || 0;
 
-  return {
+  const apiHandle = {
     stop() {
       if (pollTimer) win.clearInterval?.(pollTimer);
       pollTimer = 0;
     },
     refresh,
   };
+  try { root.__gevWatcherApi = apiHandle; } catch { /* ignore */ }
+  return apiHandle;
 }
 
 export default { initLeftWatcherControl };

@@ -70,6 +70,7 @@ import { captureHermesViewContext, initHermesAgentCard } from './hermesAgentCard
 import { initHermesBoxChat } from './hermesBoxChat.js';
 import { CLOUDY_HOME_EVENT } from './cloudyHomeLogo.js';
 import { createGoogleApiLibrary } from './googleApiLibrary.js';
+import { createGoogleSpendKillUi } from './googleSpendKillUi.js';
 
 function publishCloudyHomeState(detail) {
   try {
@@ -784,6 +785,8 @@ async function init() {
       getRenderGovernorDiagnostics,
       requestRender: governorRequestRender,
     };
+    window.__godsEyeView.googleSpendKill = createGoogleSpendKillUi({ windowRef: window, documentRef: document });
+    window.__godsEyeView.googleSpendKill.mount();
     window.__godsEyeView.googleApiLibrary = createGoogleApiLibrary({ windowRef: window, documentRef: document });
     window.__godsEyeView.googleApiLibrary.mount();
     window.__godsEyeView.voiceCommands = initGevVoiceCommands({ viewer, styleManager, dataManager, sceneDirector, annotations });

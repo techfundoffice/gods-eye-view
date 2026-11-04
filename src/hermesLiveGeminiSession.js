@@ -412,6 +412,15 @@ export function createHermesLiveGeminiSession({
   }
 
   function start() {
+    try {
+      if (typeof fetch === 'function') {
+        /* sync gate via window flag; server also gates */
+      }
+      if (globalThis.__GEV_GOOGLE_SPEND_KILL__ === true) {
+        return status({ phase: 'fatal-billing', reason: 'GOOGLE_SPEND_KILL active' });
+      }
+    } catch {}
+
     active = true;
     fatalStop = false;
     modelIndex = 0;

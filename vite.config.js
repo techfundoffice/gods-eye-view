@@ -34,6 +34,7 @@ import { Readable } from 'node:stream';
 import https from 'node:https';
 import { lookup as lookupDns } from 'node:dns/promises';
 import { directionToHeading } from './src/data/directionText.js';
+import { gevGoogleSpendKilled as gevGoogleSpendKilledShared, googleSpendKillProxy } from './src/googleSpendKill.js';
 import {
   openRouterApiKey,
   postOpenRouterChat,
@@ -95,6 +96,22 @@ import {
 import { mapPlaceSuggestions } from './src/locationSuggest.js';
 import { publicApiCatalogProxy } from './src/publicApiProxies.js';
 import { googleApiLibraryProxy } from './src/googleApiLibraryServer.js';
+
+/** GEV_GOOGLE_SPEND_KILL_V1: hard stop Places/Geocode/StreetView/Tiles spend. */
+function gevGoogleSpendKilled() {
+  try { return gevGoogleSpendKilledShared(); } catch {
+    try {
+      const { existsSync } = require('node:fs');
+      const { join } = require('node:path');
+      return process.env.GEV_GOOGLE_SPEND_KILL === '1'
+        || process.env.GEV_GOOGLE_SPEND_KILL === 'true'
+        || existsSync(join(process.cwd(), '.gev-cache/GOOGLE_SPEND_KILL'));
+    } catch {
+      return process.env.GEV_GOOGLE_SPEND_KILL === '1';
+    }
+  }
+}
+
 
 let youtubeOAuthSingleton = null;
 let liveSessionSingleton = null;
@@ -4670,6 +4687,7 @@ function cctvProxy() {
 
   /** Fetch a Google Street View static image as a fallback frame. Requires GOOGLE_MAPS_API_KEY. */
   const streetViewFallback = async ({ lat, lon, heading, fov, pitch }) => {
+    if (gevGoogleSpendKilled()) return null;
     const streetViewKey = process.env.GOOGLE_MAPS_API_KEY;
     if (!streetViewKey || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
     try {
@@ -5488,7 +5506,7 @@ function readRequestBody(req, maxBytes = 1024 * 1024) {
  */
 export function createPlaceSuggestMiddleware({
   fetchImpl = globalThis.fetch.bind(globalThis),
-  getApiKey = () => process.env.GOOGLE_MAPS_API_KEY,
+  getApiKey = () => (gevGoogleSpendKilled() ? '' : process.env.GOOGLE_MAPS_API_KEY),
   getRateLimiter = googleRateLimiter,
 } = {}) {
   return async function placeSuggest(req, res) {
@@ -5585,11 +5603,11 @@ function googlePlacesContextProxy() {
         return;
       }
 
-      const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+      const apiKey = gevGoogleSpendKilled() ? '' : process.env.GOOGLE_MAPS_API_KEY;
       if (!apiKey) {
         res.statusCode = 503;
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ error: 'GOOGLE_MAPS_API_KEY is not set', places: [] }));
+        res.end(JSON.stringify({ error: gevGoogleSpendKilled() ? 'GOOGLE_SPEND_KILL active' : 'GOOGLE_MAPS_API_KEY is not set', places: [], spendKilled: gevGoogleSpendKilled() }));
         return;
       }
 
@@ -5699,11 +5717,11 @@ function googlePlacesContextProxy() {
         return;
       }
 
-      const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+      const apiKey = gevGoogleSpendKilled() ? '' : process.env.GOOGLE_MAPS_API_KEY;
       if (!apiKey) {
         res.statusCode = 503;
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ error: 'GOOGLE_MAPS_API_KEY is not set', places: [] }));
+        res.end(JSON.stringify({ error: gevGoogleSpendKilled() ? 'GOOGLE_SPEND_KILL active' : 'GOOGLE_MAPS_API_KEY is not set', places: [], spendKilled: gevGoogleSpendKilled() }));
         return;
       }
 
@@ -8060,6 +8078,7 @@ export default defineConfig(({ mode }) => {
       googlePlacesContextProxy(),
       publicApiCatalogProxy(),
       googleApiLibraryProxy(),
+      googleSpendKillProxy(),
     ],
     server: {
       host: env.HOST || 'localhost',
@@ -8092,7 +8111,7 @@ export default defineConfig(({ mode }) => {
     },
     // Expose selected API keys to the browser via import.meta.env.*
     define: {
-      'import.meta.env.GOOGLE_MAPS_API_KEY': JSON.stringify(env.GOOGLE_MAPS_API_KEY || ''),
+      'import.meta.env.GOOGLE_MAPS_API_KEY': JSON.stringify(gevGoogleSpendKilled() ? '' : (env.GOOGLE_MAPS_API_KEY || '')),
       'import.meta.env.CESIUM_ION_TOKEN': JSON.stringify(env.CESIUM_ION_TOKEN),
     },
     build: {

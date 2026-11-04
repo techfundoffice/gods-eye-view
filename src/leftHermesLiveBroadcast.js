@@ -4,15 +4,42 @@
  * Same endpoints: /api/admin/hermes-live-broadcast[/start|/stop]
  * Optional row: Watcher START owns the weather channel (watch+speak).
  * This Caption Reader START is only needed if Watcher is off and you want speech alone.
+ * STOP mutes Hermes Live PCM and (server-side) speakOnTick so captions stop talking.
  *
  * @module leftHermesLiveBroadcast
  */
 
+import { ADMIN_REQUEST_HEADER } from './adminConsole.js';
 import { createHermesLiveBroadcastController } from './hermesLiveBroadcast.js';
 import { createHermesLiveHomePlayer } from './hermesLiveHomePlayer.js';
 
 const STATUS_POLL_MS = 2000;
 const LABEL = 'Hermes Youtube Caption Reader';
+
+/**
+ * Best-effort mute of weather-desk speakOnTick via public watcher stop flags
+ * without requiring admin session. Prefer dedicated mute when present.
+ * @param {typeof fetch} fetchImpl
+ */
+async function muteSpeakOnTick(fetchImpl) {
+  try {
+    const headers = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      [ADMIN_REQUEST_HEADER]: '1',
+    };
+    // Public hermes-live /stop now also clears speakOnTick server-side.
+    // Extra: if watcher is off we only need speech mute — hermes stop handles it.
+    await fetchImpl('/api/admin/hermes-live-broadcast/stop', {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      body: '{}',
+    });
+  } catch {
+    /* ignore */
+  }
+}
 
 /**
  * @param {Document} [doc]
@@ -22,6 +49,11 @@ const LABEL = 'Hermes Youtube Caption Reader';
 export function initLeftHermesLiveBroadcast(doc = globalThis.document, options = {}) {
   const root = doc.getElementById('left-hermes-live-row');
   if (!root) return null;
+
+  if (root.dataset.gevHermesLiveWired === '1') {
+    return root.__gevHermesLiveApi || null;
+  }
+  root.dataset.gevHermesLiveWired = '1';
 
   const win = options.windowRef || doc.defaultView || globalThis;
   const fetchImpl = options.fetchImpl || win.fetch?.bind?.(win) || globalThis.fetch;
@@ -47,6 +79,7 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
   let pollTimer = 0;
   let busy = false;
   let lastActive = false;
+  let stopEpoch = 0;
 
   function tip(text) {
     const t = String(text || '');
@@ -83,8 +116,12 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
     tip(detail);
     startBtn.disabled = busy || !present || active;
     stopBtn.disabled = busy || !active;
-    startBtn.setAttribute('aria-pressed', active ? 'false' : 'true');
-    stopBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    startBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    stopBtn.setAttribute('aria-pressed', 'false');
+    startBtn.classList.toggle('is-running', active);
+    startBtn.classList.toggle('is-idle-ready', !active && present && !busy);
+    stopBtn.classList.toggle('is-stop-armed', active && !busy);
+    startBtn.textContent = active ? 'RUNNING' : 'START';
     root.dataset.state = active ? 'active' : (present ? 'ready' : 'missing');
     root.classList.toggle('is-live', active);
     lastActive = active;
@@ -130,21 +167,29 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
       try {
         await refresh();
       } catch { /* ignore */ }
-      // refresh paints READY/STOPPED from status; keep failure visible on title
       if (errTip) tip(errTip);
     }
   }
 
   async function onStart() {
+    const epoch = stopEpoch;
     await runBusy(async () => {
+      if (epoch !== stopEpoch) return;
       tip('Starting…');
       if (statusEl) statusEl.textContent = '…';
       const value = await controller.start();
+      if (epoch !== stopEpoch) {
+        try { homePlayer.stop(); } catch { /* ignore */ }
+        paint(await controller.stop());
+        return;
+      }
       paint(value);
       try { homePlayer.start(); } catch { /* ignore */ }
       try { homePlayer.unlockAudio?.(); } catch { /* ignore */ }
       for (let i = 0; i < 6; i += 1) {
+        if (epoch !== stopEpoch) return;
         await new Promise((r) => setTimeout(r, 1200));
+        if (epoch !== stopEpoch) return;
         try { paint(await controller.getStatus()); } catch { break; }
         if (lastActive) break;
       }
@@ -152,11 +197,24 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
   }
 
   async function onStop() {
+    stopEpoch += 1;
+    const epoch = stopEpoch;
+    // Optimistic: clear lit START immediately.
+    try { homePlayer.stop(); } catch { /* ignore */ }
+    paint({
+      present: true,
+      active: false,
+      session: { active: false },
+      state: 'stopped',
+    });
     await runBusy(async () => {
       tip('Stopping…');
       if (statusEl) statusEl.textContent = '…';
-      try { homePlayer.stop(); } catch { /* ignore */ }
-      paint(await controller.stop());
+      const value = await controller.stop();
+      if (epoch !== stopEpoch) return;
+      paint(value);
+      // Ensure speakOnTick muted even if controller.stop already hit the route.
+      try { await muteSpeakOnTick(fetchImpl); } catch { /* ignore */ }
     });
   }
 
@@ -166,13 +224,15 @@ export function initLeftHermesLiveBroadcast(doc = globalThis.document, options =
   void refresh();
   pollTimer = win.setInterval?.(() => { void refresh(); }, STATUS_POLL_MS) || 0;
 
-  return {
+  const apiHandle = {
     stop() {
       if (pollTimer) win.clearInterval?.(pollTimer);
       pollTimer = 0;
     },
     refresh,
   };
+  try { root.__gevHermesLiveApi = apiHandle; } catch { /* ignore */ }
+  return apiHandle;
 }
 
 export default { initLeftHermesLiveBroadcast };

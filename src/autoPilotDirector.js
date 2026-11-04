@@ -666,6 +666,16 @@ export function createAutoPilotDirector(options = {}) {
   // election via localStorage + BroadcastChannel keeps a single loop alive.
   const LEADER_KEY = 'gev:auto-pilot-leader';
   const LEADER_TTL_MS = 210000; // GEV_AP_LEADER_HEARTBEAT_V1 episodes ~160s
+  // GEV_AP_LOCW_OBSERVER_NOCLAIM_V1: ?locw= overwatch/observer tabs must never
+  // steal the YouTube capture tab's traveler loop (25s sess TTL otherwise).
+  const isLocwObserverTab = () => {
+    try {
+      const q = new URLSearchParams(globalThis.window?.location?.search || '');
+      return q.has('locw');
+    } catch {
+      return false;
+    }
+  };
   const tabId = `ap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   let leaderChannel = null;
   try { leaderChannel = new BroadcastChannel('gev-auto-pilot'); } catch { /* ignore */ }
@@ -701,6 +711,9 @@ export function createAutoPilotDirector(options = {}) {
   };
 
   const claimLeadership = () => {
+    if (isLocwObserverTab()) {
+      return { ok: false, reason: 'locw-observer' };
+    }
     const cur = readLeader();
     const age = cur?.at != null ? Date.now() - Number(cur.at) : Infinity;
     // HMR remount leaves a ghost leader tabId with no loop. Session wants
@@ -1385,6 +1398,9 @@ export function createAutoPilotDirector(options = {}) {
   const start = () => {
     if (running) {
       return { ok: true, already: true, reply: 'Already on auto-pilot.' };
+    }
+    if (isLocwObserverTab()) {
+      return { ok: true, already: true, yielded: true, observer: true, reply: 'Already on auto-pilot.' };
     }
     const claim = claimLeadership();
     if (!claim.ok) {

@@ -1,1 +1,11 @@
-%Y-%m-%dT%H:%M:%SZ
+tag=1927
+when=2026-09-10T19:27PT
+ssh=ok
+vite=200
+up~1:54
+ffmpeg=167 single YT RTMP
+puppeteer=NGtvaH CDP=39125
+hermes=ready x-ai/grok-4.6/nous AUTH_BLOCKER_KNOWN
+ap=ON gen2 ep43→44 isLeader seoul/thermal after taipei/radio
+startersVis=false narrating=true
+gapHits=[] patched=false leave_ap_on=true should_ping_user=false
