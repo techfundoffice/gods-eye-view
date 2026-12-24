@@ -207,7 +207,7 @@ export function summarizeOperatorLive(live = {}, { connected = false, message = 
  */
 export function defaultLiveCaptureUrl(origin = '') {
   const raw = String(origin || '').trim().replace(/\/+$/, '');
-  return raw ? `${raw}/` : 'http://localhost:5000/';
+  return raw ? `${raw}/globe` : 'http://localhost:5000/globe';
 }
 
 /**

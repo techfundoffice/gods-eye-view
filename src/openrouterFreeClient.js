@@ -10,26 +10,32 @@ export const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completion
 export const OPENROUTER_FREE_MODEL = 'openrouter/free';
 export const OPENROUTER_DEFAULT_MODEL = 'google/gemini-3.8-flash';
 
-const FREE_RPM = 20;
-const FREE_RPD = 50;
+const FREE_RPM = 5;
+const FREE_RPD = 30;
 
 export function createOpenRouterFreeRateLimiter({
   rpm = FREE_RPM,
   rpd = FREE_RPD,
+  minIntervalMs = 15000,
   now = Date.now,
 } = {}) {
   const minute = [];
   const day = [];
+  let last = 0;
   return {
     tryTake() {
       const t = now();
       while (minute.length && t - minute[0] > 60_000) minute.shift();
       while (day.length && t - day[0] > 86_400_000) day.shift();
+      if (last && t - last < minIntervalMs) {
+        return { ok: false, kind: 'rate-limited', rpm: minute.length, rpd: day.length, reason: 'min-interval' };
+      }
       if (minute.length >= rpm || day.length >= rpd) {
         return { ok: false, kind: 'rate-limited', rpm: minute.length, rpd: day.length };
       }
       minute.push(t);
       day.push(t);
+      last = t;
       return { ok: true, rpm: minute.length, rpd: day.length };
     },
     snapshot() {

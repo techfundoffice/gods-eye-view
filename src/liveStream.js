@@ -249,7 +249,7 @@ export function normalizeLiveOptions(input = {}) {
   options.height -= options.height % 2;
 
   const captureUrl = normalizeCaptureUrl(
-    String(input.captureUrl || '').trim() || 'http://localhost:5000/',
+    String(input.captureUrl || '').trim() || 'http://localhost:5000/?mode=hottest',
   );
 
   const extraHeaders = input.extraHeaders && typeof input.extraHeaders === 'object'
@@ -437,7 +437,7 @@ export function encoderCaptureFromHints(captureUrl, hints = null) {
   const loopback = String(hints?.loopbackUrl || '').trim();
   if (loopback) {
     return {
-      captureUrl: loopback,
+      captureUrl: (() => { try { const u = new URL(captureUrl); const s = (u.pathname || "/") + (u.search || ""); return loopback.replace(/\/+$/, "") + s; } catch { return loopback; } })(),
       hostResolverRules: null,
       extraHeaders: null,
     };

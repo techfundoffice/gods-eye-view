@@ -26,6 +26,9 @@ import { initGevVoiceCommands } from './voice/gevRealtime.js';
 import { initNextchat } from './voice/nextchat.js';
 import { initYoutubeHomepageInteraction } from './youtubeHomepageInteraction.js';
 import { initBroadcastLowerThird } from './broadcastLowerThird.js';
+import { initViewMode, initRemoteButtons } from './viewMode.js';
+import { initTopLivePlayer } from './topLivePlayer.js';
+import { initTalkHeads } from './talkHeads.js';
 import { initGevExtensionBridge } from './extensionBridge.js';
 import { PUBLIC_COMMAND_REGISTRY } from './youtubePublicCommandPolicy.js';
 import { MapStackController } from './mapStackController.js';
@@ -254,6 +257,8 @@ try {
 
 const broadcastLowerThird = initBroadcastLowerThird();
 void broadcastLowerThird;
+const viewMode = initViewMode();
+void viewMode;
 try { initScreenshotPlayer(document); }
 catch (err) { console.warn('[screenshot-player]', err); }
 const youtubeHomepageInteraction = initYoutubeHomepageInteraction({
@@ -310,6 +315,9 @@ async function init() {
     clearStartupWatchdog();
     try { initLeftNavAutoscroll(document); } catch (err) { console.warn('[left-nav-autoscroll]', err); }
     try { initLeftYtChrome(document); } catch (err) { console.warn('[left-yt-chrome]', err); }
+    try { initRemoteButtons({ document, controller: viewMode }); } catch (err) { console.warn('[remote]', err); }
+    try { initTopLivePlayer({ document }); } catch (err) { console.warn('[top-live]', err); }
+    try { initTalkHeads({ document }); } catch (err) { console.warn('[talk-heads]', err); }
     try { initLeftCcaiWeatherDesk(document); } catch (err) { console.warn('[left-ccai-weather-desk]', err); }
     try { initLeftWatcherControl(document); } catch (err) { console.warn('[left-watcher]', err); }
     try { initLeftHermesLiveBroadcast(document); } catch (err) { console.warn('[left-hermes-live]', err); }

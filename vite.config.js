@@ -7865,7 +7865,7 @@ export function youtubeProxy({
     const ingestUrl = String(process.env.YOUTUBE_INGEST_URL || 'rtmps://a.rtmp.youtube.com/live2').trim();
     const watchUrl = envWatchUrl();
     setTimeout(() => {
-    void liveSession.start({ streamKey: envStreamKey, ingestUrl }).then(async (live) => {
+    void liveSession.start({ streamKey: envStreamKey, ingestUrl, captureUrl: 'http://127.0.0.1:5000/globe' }).then(async (live) => {
       await fsp.writeFile('/tmp/gev-go-now-result.json', `${JSON.stringify({
         status: live?.status || 'posted',
         watchUrl,

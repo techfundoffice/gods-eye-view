@@ -171,7 +171,7 @@ const Y_TOOLS = ['get_current_view_state', 'get_entity_context', 'analyst_query'
 const Z_TOOLS = ['fly_to_location', 'select_nearest_aircraft', 'adjust_camera_zoom', 'zoom_to_globe', 'move_camera', 'frame_overhead', 'fly_route', 'stop_tracking'];
 
 /** Exact GEV ACTIONS reply for `/help`. The space before the first comma is intentional. */
-export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /weather, /auto-pilot, /street-level, /fly <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /youtube-channel <url>';
+export const PUBLIC_HELP_REPLY = 'I can help you if you type /help, /weather, /auto-pilot, /street-level, /fly <place>, /layer <name> on|off, /cctv on|off|next, /radio on|off|next, /scene list|play|stop|next, /live-contacts, /space-missions, /environmental, /explore-manually, /style-normal, /style-retro, /style-surveillance, /style-thermal, /style-anime, /style-noir, /style-snow, /default-view, /gods-eye-view, /remote-control change channel to weather channel|gods eye view, /youtube-channel <url>';
 
 /** Hermes start line for `/auto-pilot` (director loop, not orbit-only). */
 export const AUTO_PILOT_ON_REPLY = 'Auto-pilot on. Drop a city — or I will pick the next one.';
@@ -228,6 +228,8 @@ export const PUBLIC_COMMAND_REGISTRY = deepFreeze({
   '/y': { command: '/y', mode: 'analyze', description: 'Analyze or answer from GEV data', requiresText: true, enabled: true, tools: Y_TOOLS },
   '/z': { command: '/z', mode: 'navigate', description: 'Move or frame the camera', requiresText: true, enabled: true, tools: Z_TOOLS },
   '/gods-eye-view': { command: '/gods-eye-view', mode: 'whole-globe', description: 'Frame the whole globe', requiresText: false, enabled: true, tools: ['zoom_to_globe'] },
+  '/remote-control': { command: '/remote-control', mode: 'remote-control', description: 'Change channel: weather channel or gods eye view', requiresText: true, enabled: true, tools: [] },
+  '/remote': { command: '/remote', mode: 'remote-control', description: 'Change channel: weather or globe', requiresText: true, enabled: true, tools: [] },
   '/default-view': { command: '/default-view', mode: 'default-view', description: 'Google Earth default look (Normal, satellite, no tactical layers)', requiresText: false, enabled: true, tools: ['apply_default_view'] },
   '/youtube-channel': { command: '/youtube-channel', mode: 'youtube-channel', description: 'Recommend a royalty-free video for the home player', requiresText: true, enabled: true, tools: ['control_video_player'] },
   '/style-normal': { command: '/style-normal', mode: 'visual-style', description: 'Normal visual style', requiresText: false, enabled: true, tools: ['set_visual_style'], style: 'normal' },
@@ -387,6 +389,24 @@ export function resolvePublicSlashTool(value) {
     || Object.values(GOOGLE_API_CATALOG || {}).some((e) => e && e.slash === command)
   ) {
     return { ok: true, command, mode: mode || 'google-library', tool: null, googleLibrary: true, request, reply: `${command} · Google API Library` };
+  }
+  if (command === '/remote-control' || command === '/remote') {
+    const req = request.toLowerCase();
+    let channel = null;
+    if (/hottest|most.?viewed|top.?live/.test(req)) channel = 'hottest';
+    else if (/weather/.test(req)) channel = 'weather';
+    else if (/gods?\s*eye|globe/.test(req)) channel = 'globe';
+    if (!channel) {
+      return { ok: false, reason: 'request-required', command, mode, reply: 'Say: /remote-control change channel to weather channel  OR  /remote-control change channel to gods eye view' };
+    }
+    return {
+      ok: true,
+      command,
+      mode: 'remote-control',
+      tool: null,
+      remoteControl: channel,
+      reply: channel === 'weather' ? 'Switched to Weather Channel' : channel === 'hottest' ? 'Switched to #1 Live' : 'Switched to Gods Eye View',
+    };
   }
   if (command === '/weather') {
     const query = request.replace(/[.?!]+$/, '').trim();

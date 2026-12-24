@@ -18,6 +18,33 @@
 </head>
 <body>
   <div id="cesiumContainer"></div>
+  <section id="top-live-player" class="is-off" hidden aria-label="#1 Live">
+    <header class="top-live-header">
+      <span class="top-live-badge">#1 LIVE</span>
+      <strong data-top-live-title>Loading top live…</strong>
+      <span data-top-live-channel></span>
+      <span data-top-live-updated></span>
+      <button type="button" data-top-live-refresh>Refresh</button>
+    </header>
+    <div class="top-live-body">
+      <aside class="top-live-cats" data-top-live-cats aria-label="Top live by category"></aside>
+      <div class="top-live-stage">
+        <iframe title="Top live stream" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+        <div class="talk-heads" aria-label="AI commentators">
+          <div class="talk-head" data-host="beatthis">
+            <div class="talk-face"></div>
+            <b>Beatthis</b>
+            <p data-line>Standing by.</p>
+          </div>
+          <div class="talk-head" data-host="bonehead">
+            <div class="talk-face"></div>
+            <b>Bonehead</b>
+            <p data-line>Standing by.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
   <section id="broadcast-lower-third" class="is-lower-third-off" hidden aria-label="Cloud Computer AI live weather desk">
     <div class="broadcast-lower-third-main">
       <div class="broadcast-lower-third-brand"><span class="broadcast-brand-crop"><img src="/cloudcomputer-brand-thumb.png" alt="Cloud Computer" /></span><span class="broadcast-brand-live" data-broadcast-state>STANDBY</span></div>
@@ -970,6 +997,12 @@
       <button id="left-hermes-live-stop" class="scene-btn scene-btn-danger left-hermes-live-btn" type="button" title="Voice only (optional) · STOP" aria-label="Voice only optional Stop" disabled>STOP</button>
     </div>
     <nav id="left-yt-chrome" class="left-yt-chrome" aria-label="YouTube-style quick actions">
+    <div class="left-yt-row left-yt-remote" role="group" aria-label="Remote channel">
+      <span class="left-yt-remote-label">Remote</span>
+      <button id="remote-globe" class="left-yt-remote-btn" type="button" data-view-mode="globe" aria-pressed="false" title="Gods Eye View">Gods Eye</button>
+      <button id="remote-weather" class="left-yt-remote-btn" type="button" data-view-mode="weather" aria-pressed="false" title="Weather Channel">Weather</button>
+      <button id="remote-hottest" class="left-yt-remote-btn" type="button" data-view-mode="hottest" aria-pressed="true" title="#1 Live">#1 Live</button>
+    </div>
     <div class="left-yt-row left-yt-row-actions">
       <button id="left-yt-ask" class="left-yt-ask" type="button" title="Ask YouTube">
         <span class="material-symbols-outlined left-yt-ask-icon" aria-hidden="true">auto_awesome</span>

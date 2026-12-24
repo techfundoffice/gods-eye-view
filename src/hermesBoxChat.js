@@ -105,6 +105,22 @@ export async function maybeRunGlobeAction(prompt, windowRef, injectedRunner = nu
   const slash = resolvePublicSlashTool(raw);
   if (slash.ok && slash.googleLibrary) { const library=windowRef?.__godsEyeView?.googleApiLibrary; if (!library?.handleCommand) return { ok:false, error:'Google API Library unavailable', command:slash.command }; return library.handleCommand(slash.command, slash.request); }
 
+  if (slash.ok && slash.remoteControl) {
+    const channel = slash.remoteControl;
+    const vm = windowRef?.__gevViewMode;
+    if (!vm || typeof vm.setMode !== 'function') {
+      return { ok: false, error: 'Remote control unavailable', command: slash.command, source: 'slash' };
+    }
+    vm.setMode(channel);
+    return {
+      ok: true,
+      reply: slash.reply || (channel === 'weather' ? 'Switched to Weather Channel' : 'Switched to Gods Eye View'),
+      source: 'slash',
+      command: slash.command,
+      remoteControl: channel,
+    };
+  }
+
   if (slash.ok && slash.weather) {
     let query = String(slash.request || '').replace(/[.?!]+$/, '').trim();
     if (!query) {
